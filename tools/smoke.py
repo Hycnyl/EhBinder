@@ -12,6 +12,14 @@ def adb(*args, check=True):
 
 def offline():
     """Some old AVDs report sys.boot_completed before Wi-Fi/telephony are ready."""
+    oreo = adb("shell", "getprop", "ro.build.version.sdk").strip() == b"26"
+    if oreo:
+        # Oreo emulators can report an active cellular default even after svc
+        # data disable. Disable the emulated radio and await the OS state too.
+        adb("emu", "gsm", "data", "off", check=False)
+        adb("shell", "settings", "put", "global", "airplane_mode_on", "1", check=False)
+        adb("shell", "am", "broadcast", "-a", "android.intent.action.AIRPLANE_MODE",
+            "--ez", "state", "true", check=False)
     needs = {"wifi": "wifi_on", "data": "mobile_data"}
     for attempt in range(8):
         success = True
@@ -25,7 +33,11 @@ def offline():
         time.sleep(1.5)
         status = adb("shell", "dumpsys", "connectivity", check=False).decode(errors="replace")
         state = re.search(r"Active default network:\s*([^\s]+)", status, re.I)
-        if state and state[1].lower() in ("none", "null", "-1"):
+        if oreo:
+            settings = [adb("shell","settings","get","global",key,check=False).decode().strip()
+                        for key in ("airplane_mode_on","wifi_on","mobile_data")]
+            print("Oreo airplane, Wi-Fi, data:", settings, "active:", state[1] if state else "unreported", flush=True)
+        if state and state[1].lower().strip("()") in ("none", "null", "-1"):
             print("No active default network", flush=True)
             return
         if success and not state:
@@ -73,7 +85,7 @@ def main():
     output=args.out
     output.mkdir(parents=True,exist_ok=True)
     offline()
-    adb("logcat","-c")
+    adb("logcat","-c",check=False)
     try:
         install(args.apk,app)
         adb("shell","am","start","-W","-n",app+"/com.hycnyl.ehbinder.MainActivity")

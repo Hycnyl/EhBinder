@@ -24,3 +24,4 @@ EhBinder 是独立的 Android 下载与归档应用。以 Kotlin、Material 3 Ex
 - 三页样本在 [Mihon 0.21.3 和 Revived 1.17.45](https://github.com/Hycnyl/EhBinder/actions/runs/52110420354) 的正式 APK 完成实读回归。设置、图标、独立签名与候选包检查已接入。下一步复测小屏和持久任务联动，再核实正式安装。
 - [三项设备联动](https://github.com/Hycnyl/EhBinder/actions/runs/52111531393)通过，包含 SAF、数据库重开与历史包。首次候选签名成功，Android 13 与 16 安装通过，8.0 的模拟器启动时断网命令退出，已增加状态检查。补充 UI 全链路、独立清理唤醒和元数据合并回归，本地 31 项 JVM 测试通过。
 - [分享确认、重建与重复分享测试](https://github.com/Hycnyl/EhBinder/actions/runs/52112716334)通过，后续文件选择脚本误点路径栏。已修正选择器，补测原地修复 ZIP、冲突页码和正式包离线导入。本地 32 项 JVM 测试通过。
+- [系统选择器、前台离线导入与五项设备测试](https://github.com/Hycnyl/EhBinder/actions/runs/52113522960)通过。新增收费前书库去重、暂缓资料/仅下载、校对界面与 35 项 JVM 测试。签名预演已验证五种 ABI 组合，正在排查 API 26 断网和 API 33 DocumentsUI 测试环境。

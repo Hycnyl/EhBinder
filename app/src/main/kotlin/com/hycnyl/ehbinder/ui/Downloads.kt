@@ -60,9 +60,12 @@ fun Downloads(m: BinderModel, rows: List<ArchiveTask>) {
             }
         }
         if (local.isEmpty()) item {
-            Column(Modifier.fillParentMaxHeight(.78f).fillMaxWidth().padding(horizontal = 22.dp,vertical=16.dp),
+            val height = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+            val compact = with(androidx.compose.ui.platform.LocalDensity.current) { height.toDp()<580.dp || fontScale>1.2f }
+            val minimum = if (compact) Modifier else Modifier.fillParentMaxHeight(.78f)
+            Column(minimum.fillMaxWidth().padding(horizontal = 22.dp,vertical=16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                BookArt()
+                BookArt(compact=compact)
                 Spacer(Modifier.height(18.dp))
                 Text(t("从画廊开始","Start with a gallery"),style = MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
@@ -91,6 +94,7 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
     }
     val idle = task.lane == Lane.IDLE
     val c = MaterialTheme.colorScheme
+    val pick = if (task.order==Order.CONFIRMED && task.problem==Problem.PERMISSION) folderPicker(m) else null
     val actions = buildList {
         if (!task.finished) {
             if (task.order == Order.UNKNOWN && idle) { add(Action.RETRY); add(Action.REPRICE) }
@@ -162,6 +166,7 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
                 if (batchActions == null && task.work in setOf(Work.REVIEW,Work.FAILED)) {
                     FilledTonalButton({ m.tab=1; m.focused=task.id }) { Text(t("前往处理","Open in Batch")) }
                 }
+                if (pick!=null) TextButton({ pick(null) }) { Text(t("重新选择目录","Reselect folder")) }
                 batchActions?.invoke(this)
                 actions.filterNot { it in listOf(Action.HIDE,Action.DELETE,Action.FIRST,Action.CANCEL) }.take(2).forEach { op ->
                     TextButton({invoke(op)}) { Text(label(op,task)) }

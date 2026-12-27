@@ -121,11 +121,13 @@ fun Batch(m: BinderModel, prefs: PreferencesState, tasks: List<ArchiveTask>, not
         }
     }
     rows.find { it.id==attach }?.let { task ->
-        ModalBottomSheet({attach=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ModalBottomSheet({attach=null},sheetState=rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden,SheetValue.Expanded))) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=22.dp).padding(bottom=28.dp).imePadding(), verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text(t("补充画廊资料","Link gallery metadata"),style=MaterialTheme.typography.titleLarge)
                 Text(t("只查询资料，不申请下载。请核对画廊身份。","Check the gallery identity. This fetches metadata only."))
-                ReferenceEditor(task.ref?.url.orEmpty(),prefs.site,t("确认联网补全","Fetch metadata")) { ref ->
+                val candidate = task.gid ?: Regex("""^([1-9][0-9]{0,17})(?:[-_. ]|$)""")
+                    .find(task.originalName)?.groupValues?.get(1)?.toLongOrNull()
+                ReferenceEditor(task.ref?.url.orEmpty(),prefs.site,t("确认联网补全","Fetch metadata"),candidate) { ref ->
                     attach=null
                     notifications()
                     m.runAction(wake=true) { m.queue.attach(task.id,ref) }

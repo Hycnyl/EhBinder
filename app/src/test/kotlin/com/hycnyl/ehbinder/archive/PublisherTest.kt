@@ -113,6 +113,9 @@ class PublisherTest {
     }
     @Test fun variantsAndTitleStability() = runBlocking {
         publish()
+        Assert.assertEquals(record.finalUri,disk.findEdition(1234567,"org"){}?.uri)
+        Assert.assertNull(disk.findEdition(1234567,"res"){})
+        Assert.assertNull(disk.findEdition(7654321,"org"){})
         val known=disk.findDestination(plan.copy(title="New title"),MihonCbz,""){}
         Assert.assertEquals(record.finalUri,known.existing?.uri)
         val variant=disk.findDestination(plan.copy(version="res"),MihonCbz,""){}

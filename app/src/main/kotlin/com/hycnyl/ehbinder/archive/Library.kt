@@ -50,6 +50,21 @@ fun Library.findDestination(
     return Placement(chosen)
 }
 
+/** Consult the selected tree even when the app's Room history was reset or the
+ * library came from another device. A name on its own never proves an edition. */
+fun Library.findEdition(gid: Long, version: String, checkpoint: () -> Unit): Document? {
+    for (dir in list(root)) {
+        checkpoint()
+        if (!dir.directory || !dir.name.startsWith("$gid-")) continue
+        for (book in list(dir.uri)) {
+            if (book.directory || !book.name.equals("$gid.cbz",true)) continue
+            val src = inspectExisting(book,checkpoint)
+            if (src.field("gid")?.toLongOrNull()==gid && src.field("archiveVersion")==version) return book
+        }
+    }
+    return null
+}
+
 private fun Library.inspectExisting(doc: Document, checkpoint: () -> Unit): JsonObject? {
     try {
         // Only for identity checks on previously published CBZs. New inputs always

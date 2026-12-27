@@ -24,12 +24,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hycnyl.ehbinder.site.*
 
 @Composable
-fun ReferenceEditor(initial: String, default: Site, action: String, submit: (GalleryRef) -> Unit) {
+fun ReferenceEditor(initial: String, default: Site, action: String, candidate: Long? = null, submit: (GalleryRef) -> Unit) {
     var split by rememberSaveable { mutableStateOf(false) }
     var url by rememberSaveable(initial) { mutableStateOf(initial) }
     val initialRef = GalleryRef.parse(initial)
     var site by rememberSaveable(initial) { mutableStateOf(initialRef?.site ?: default) }
-    var gid by rememberSaveable(initial) { mutableStateOf(initialRef?.gid?.toString().orEmpty()) }
+    var gid by rememberSaveable(initial) { mutableStateOf((initialRef?.gid ?: candidate)?.toString().orEmpty()) }
     var token by rememberSaveable(initial) { mutableStateOf(initialRef?.token.orEmpty()) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(!split,{ split = false },{ Text(t("画廊链接","Gallery link")) })
@@ -40,6 +40,9 @@ fun ReferenceEditor(initial: String, default: Site, action: String, submit: (Gal
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Site.entries.forEach { s -> FilterChip(s == site, { site = s },{ Text(s.host) }) }
         }
+        if (initialRef==null && candidate!=null) Text(
+            t("候选 GID 来自文件信息，请核实后再填写 Token。","Check the suggested GID against the gallery before entering a token."),
+            style=MaterialTheme.typography.bodySmall)
         OutlinedTextField(gid,{ gid = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("GID") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         OutlinedTextField(token, { token = it.take(16) }, Modifier.fillMaxWidth(), label = { Text("Token") }, singleLine = true)
@@ -72,7 +75,7 @@ fun AddSheet(m: BinderModel, prefs: PreferencesState,
     val tasks by m.tasks.collectAsStateWithLifecycle()
     val gid = p?.ref?.gid ?: m.edit?.let { GalleryRef.parse(it)?.gid }
     val existing = tasks.filter { gid != null && it.gid == gid && it.id != m.reapprove && (!it.imported || it.finished) }
-    ModalBottomSheet(onDismissRequest = m::closeQuery, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = m::closeQuery, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden,SheetValue.Expanded))) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             .padding(bottom = 20.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -103,15 +106,18 @@ fun AddSheet(m: BinderModel, prefs: PreferencesState,
                         color = MaterialTheme.colorScheme.error)
                     Text(t("查询只获取站点报价，不会自动申请。","Previewing prices never places an order."),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    ReferenceEditor(m.edit.orEmpty(), prefs.site, t("查看报价","Preview prices"),m::query)
+                    ReferenceEditor(m.edit.orEmpty(), prefs.site, t("查看报价","Preview prices"),submit=m::query)
                     if (m.account.id == null || m.queryError) TextButton(onClick = { m.login = true }) { Text(t("账户与登录","Account and sign-in")) }
                 }
                 else -> {
-                    var selected by remember(p) {
-                        mutableStateOf(p.options.firstOrNull { !it.isHath && (it.res == "org") == prefs.original && it.price != null }
+                    val prior = tasks.find { it.id==m.reapprove && it.ref==p.ref }
+                    var selected by remember(p,prior?.id) {
+                        mutableStateOf(if (prior!=null)
+                            p.options.firstOrNull { it.res==prior.version && it.isHath==prior.remote && it.price!=null }
+                        else p.options.firstOrNull { !it.isHath && (it.res == "org") == prefs.original && it.price != null }
                             ?: p.options.firstOrNull { !it.isHath && it.price != null })
                     }
-                    var auto by rememberSaveable(p.ref.gid) { mutableStateOf(prefs.auto) }
+                    var auto by rememberSaveable(p.ref.gid,prior?.id) { mutableStateOf(prior?.auto ?: prefs.auto) }
                     val option = selected
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         p.metadata.field("thumb")?.takeIf { it.startsWith("https://") }?.let {
@@ -137,10 +143,10 @@ fun AddSheet(m: BinderModel, prefs: PreferencesState,
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     RadioButton(on, null, enabled = enabled)
                                     Column(Modifier.weight(1f)) {
-                                        Text(if (remote) item.name else versionLabel(item.res), fontWeight = FontWeight.SemiBold)
+                                        Text(if (remote) item.name else versionLabel(item.res) + if (item.res.all(Char::isDigit)) " · ${item.res}px" else "", fontWeight = FontWeight.SemiBold)
                                         Text(item.size, style = MaterialTheme.typography.bodySmall)
                                     }
-                                    Text(fee(item), style = MaterialTheme.typography.labelLarge)
+                                    Text(fee(item), modifier=Modifier.widthIn(max=108.dp), style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }

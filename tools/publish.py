@@ -13,8 +13,14 @@ def github(path, method="GET", data=None):
     cmd = ["gh", "api", "-X", method, "repos/" + REPO + "/" + path]
     if data is not None:
         cmd.extend(["--input", "-"])
-    return json.loads(subprocess.run(cmd, check=True, capture_output=True,
-                                     input=json.dumps(data).encode() if data is not None else None).stdout)
+    proc = subprocess.run(cmd, capture_output=True, input=json.dumps(data).encode() if data is not None else None)
+    if proc.returncode:
+        try:
+            reason = json.loads(proc.stdout).get("message", "unknown API response")
+        except (ValueError, AttributeError):
+            reason = "GitHub CLI exited with code " + str(proc.returncode)
+        raise RuntimeError(f"{method} {path} failed ({str(reason)[:200]})")
+    return json.loads(proc.stdout)
 
 
 def check_assets(record, expected):

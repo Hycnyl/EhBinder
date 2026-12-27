@@ -13,8 +13,26 @@ class Device:
         self.out = Path(output)
         self.out.mkdir(parents=True, exist_ok=True)
         self.index = 0
+        if adb("shell", "getprop", "ro.build.version.sdk").strip() == b"26":
+            # Oreo initially signals boot while package manager and the emulated
+            # SD card may still be restarting. Require a stable guest first.
+            good = 0
+            for _ in range(45):
+                if (adb("shell", "getprop", "sys.boot_completed", check=False).strip() == b"1"
+                        and b"package:" in adb("shell", "pm", "path", "android", check=False)
+                        and b"ready" in adb("shell", "mkdir -p /sdcard/Download && echo ready", check=False)):
+                    good += 1
+                    if good >= 4:
+                        break
+                else:
+                    good = 0
+                time.sleep(2)
+            else:
+                raise RuntimeError("Android 8 package manager or storage not ready")
         offline()
-        adb("logcat", "-c")
+        # Some Oreo images do not support clearing all buffers. The crash
+        # buffer is still inspected at the end of the install check.
+        adb("logcat", "-c", check=False)
         self.width, self.height = struct.unpack_from("<II", adb("exec-out", "screencap"))
 
     def shot(self, name):
@@ -25,9 +43,9 @@ class Device:
         self.index += 1
         name = f"{self.index:02}-{name}"
         root = ElementTree.Element("hierarchy")
-        for _ in range(3):
+        for flags in ((), ("--compressed",), (), ("--compressed",)):
             adb("shell", "rm", "-f", "/sdcard/window.xml")
-            adb("shell", "uiautomator", "dump", "/sdcard/window.xml", check=False)
+            adb("shell", "uiautomator", "dump", *flags, "/sdcard/window.xml", check=False)
             xml = adb("exec-out", "cat", "/sdcard/window.xml", check=False)
             if b"<hierarchy" in xml:
                 (self.out / (name + ".xml")).write_bytes(xml)

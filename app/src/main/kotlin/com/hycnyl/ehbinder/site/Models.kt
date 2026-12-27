@@ -75,7 +75,7 @@ data class ArchiveOption(val res: String, val name: String, val size: String, va
 
 private val amount = Regex("""^([0-9]+(?:\.[0-9]+)?)\s*(kGP|GP|Credits?|C)$""", RegexOption.IGNORE_CASE)
 fun priceKey(cost: String): String? {
-    val text = cost.replace('\u00a0',' ').trim()
+    val text = cost.replace("&nbsp;"," ",ignoreCase=true).replace("&#160;"," ").replace('\u00a0',' ').trim()
     if (text.equals("Free!", true) || text.equals("Free", true)) return "FREE"
     if (',' in text && !Regex("""\d{1,3}(?:,\d{3})+(?:\.\d+)?\s*[a-zA-Z]+""").matches(text)) return null
     val m = amount.matchEntire(text.replace(",", "")) ?: return null

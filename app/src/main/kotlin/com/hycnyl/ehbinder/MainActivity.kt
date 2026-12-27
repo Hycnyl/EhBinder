@@ -26,6 +26,25 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) accept(intent)
         setContent { MainScreen(model) }
     }
+    private val connectivity by lazy { getSystemService(android.net.ConnectivityManager::class.java) }
+    private val network = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(n: android.net.Network, caps: android.net.NetworkCapabilities) {
+            if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return
+            runOnUiThread {
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                    model.tasks.value.any { it.problem==com.hycnyl.ehbinder.data.Problem.METERED }) model.onForeground()
+            }
+        }
+    }
+    override fun onResume() {
+        super.onResume()
+        model.onForeground()
+        runCatching { connectivity.registerDefaultNetworkCallback(network) }
+    }
+    override fun onPause() {
+        runCatching { connectivity.unregisterNetworkCallback(network) }
+        super.onPause()
+    }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

@@ -150,6 +150,20 @@ class QueueIntegrationTest {
             assertEquals(1,gets.get())
             assertNull(q.store.claim(Lane.DOWNLOAD))
             q.store.db.close()
+
+            // On reinstall the user's tree remains even if Room no longer
+            // remembers the charge. Resolve that edition before any POST.
+            val empty = TaskStore(Room.inMemoryDatabaseBuilder(app,BinderDatabase::class.java).build())
+            q = Coordinator(app,empty,site,settings,TransferEngine(client),AndroidVault()) { emptyMap() }
+            val fresh = q.add(p,p.options.first(),true).task
+            q.execute(checkNotNull(empty.claim(Lane.DOWNLOAD)))
+            val found = checkNotNull(empty.dao.find(fresh.id))
+            assertEquals(Problem.ALREADY,found.problem)
+            assertEquals(uri,found.output)
+            assertNull(found.submittedAt)
+            assertEquals(1,posts.get())
+            assertEquals(1,gets.get())
+            empty.db.close()
         }
     }
 
@@ -225,6 +239,68 @@ class QueueIntegrationTest {
             assertTrue(add().existing)
             assertArrayEquals(repaired,library.read(doc.uri).use { it.readBytes() })
             assertTrue(library.read(checkNotNull(result.output)).use { it.read()==0x50 })
+            store.db.close()
+        }
+    }
+
+    @Test fun delayedMetadataOnlyResumesProcessingAndDownloadOnlyKeepsItsZip() = runBlocking(Dispatchers.IO) {
+        val tree = disposableTree()
+        val source = Samples.create(File(app.cacheDir,"delayed.zip"),data=images).readBytes()
+        val posts=AtomicInteger()
+        val downloads=AtomicInteger()
+        val records=AtomicInteger()
+        val mock=MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/archiver.php" -> if (request.method==HttpMethod.Post) {
+                    posts.incrementAndGet()
+                    respond("""<div id="continue"><a href="https://fixture.invalid/delayed.zip">Ready</a></div>""")
+                } else respond(asset("archives.html").decodeToString())
+                "/delayed.zip" -> {
+                    downloads.incrementAndGet()
+                    respond(source,headers=headersOf(HttpHeaders.ContentLength,source.size.toString()))
+                }
+                "/api.php" -> {
+                    records.incrementAndGet()
+                    respond("""{"gmetadata":[{"gid":60101,"title":"Delayed Metadata","filecount":3},{"gid":60102,"title":"Keep Local","filecount":3}]}""")
+                }
+                else -> error("Unexpected endpoint")
+            }
+        }
+        HttpClient(mock).use { http ->
+            val site=SiteClient(http,simulated,"Test")
+            val store=TaskStore(Room.inMemoryDatabaseBuilder(app,BinderDatabase::class.java).build())
+            val q=Coordinator(app,store,site,settings,TransferEngine(http),AndroidVault()) { emptyMap() }
+            suspend fun step(lane: Lane) = q.execute(checkNotNull(store.claim(lane)))
+            val ref=Samples.ref.copy(gid=60101)
+            val p=site.preview(ref).copy(metadata=null)
+            val id=q.add(p,p.options.first(),true).task.id
+            step(Lane.DOWNLOAD)
+            step(Lane.DOWNLOAD)
+            assertEquals(Metadata.FAILED,store.dao.find(id)?.metadata)
+            assertNull(store.claim(Lane.PROCESS))
+            assertArrayEquals(source,q.source(id).readBytes())
+            q.retry(id)
+            step(Lane.DOWNLOAD)
+            assertEquals(Metadata.READY,store.dao.find(id)?.metadata)
+            assertNull(store.claim(Lane.DOWNLOAD))
+            step(Lane.PROCESS)
+            assertEquals(Work.DONE,store.dao.find(id)?.work)
+            assertEquals(tree,store.dao.find(id)?.target)
+            assertEquals(1,posts.get())
+            assertEquals(1,downloads.get())
+            val second=site.preview(ref.copy(gid=60102))
+            val other=q.add(second,second.options.first(),false).task.id
+            step(Lane.DOWNLOAD)
+            step(Lane.DOWNLOAD)
+            assertNull(store.claim(Lane.PROCESS))
+            assertEquals(Work.NONE,store.dao.find(other)?.work)
+            assertArrayEquals(source,q.source(other).readBytes())
+            q.startWork(other)
+            step(Lane.PROCESS)
+            assertEquals(Work.DONE,store.dao.find(other)?.work)
+            assertEquals(2,posts.get())
+            assertEquals(2,downloads.get())
+            assertEquals(3,records.get())
             store.db.close()
         }
     }

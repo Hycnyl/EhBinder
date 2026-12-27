@@ -8,7 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
@@ -18,7 +19,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,7 +67,7 @@ fun Balance(a: Account) {
 @Composable
 fun AccountSheet(m: BinderModel) {
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = { m.login = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = { m.login = false }, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden,SheetValue.Expanded))) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 24.dp).imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val a = m.account
@@ -85,30 +85,29 @@ fun AccountSheet(m: BinderModel) {
             } else {
                 var cookies by remember { mutableStateOf(false) }
                 var user by remember { mutableStateOf("") }
-                var pass by remember { mutableStateOf("") }
-                var extra by remember { mutableStateOf("") }
+                // No instance-state saver for account secrets.
+                val pass = remember(cookies) { TextFieldState() }
+                val extra = remember(cookies) { TextFieldState() }
                 Text(t("会话仅用于本应用。密码不会保存。","The session stays in EhBinder. Your password is never saved."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(!cookies, { cookies = false; user = ""; pass = "" }, { Text(t("账户","Account")) })
-                    FilterChip(cookies, { cookies = true; user = ""; pass = "" }, { Text("Cookie") })
+                    FilterChip(!cookies, { cookies = false; user = "" }, { Text(t("账户","Account")) })
+                    FilterChip(cookies, { cookies = true; user = "" }, { Text("Cookie") })
                 }
                 OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(if (cookies) "ipb_member_id" else t("用户名", "Username")) })
-                OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(if (cookies) "ipb_pass_hash" else t("密码","Password")) },
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                if (cookies) OutlinedTextField(extra, { extra = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(t("igneous（可选）","igneous (optional)")) }, visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                OutlinedSecureTextField(pass,Modifier.fillMaxWidth(),textObfuscationMode=TextObfuscationMode.Hidden,
+                    label={ Text(if (cookies) "ipb_pass_hash" else t("密码","Password")) })
+                if (cookies) OutlinedSecureTextField(extra,Modifier.fillMaxWidth(),textObfuscationMode=TextObfuscationMode.Hidden,
+                    label={ Text(t("igneous（可选）","igneous (optional)")) })
                 if (m.accountError) Text(t("登录失败，请核对账户或尝试网页登录。","Sign-in failed. Check the details or try web sign-in."), color = MaterialTheme.colorScheme.error)
                 Button(onClick = {
                     val n = user.trim()
-                    val secret = pass
-                    val third = extra
+                    val secret = pass.text.toString()
+                    val third = extra.text.toString()
                     val useCookies = cookies
                     m.authenticate { if (useCookies) cookieLogin(n,secret,third) else signIn(n,secret) }
-                }, enabled = !m.signingIn && user.isNotBlank() && pass.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                }, enabled = !m.signingIn && user.isNotBlank() && pass.text.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                     Text(if (m.signingIn) t("正在登录…","Signing in…") else t("登录","Sign in"))
                 }
                 OutlinedButton(onClick = { scope.launch { m.app.site.logout(); m.web = LOGIN } },

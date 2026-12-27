@@ -43,8 +43,8 @@ class BinderModel(application: android.app.Application) : AndroidViewModel(appli
 
     init {
         if (account.id != null) refresh()
-        runAction(wake = true) { queue.recover() }
     }
+    fun onForeground() = runAction(wake=true) { queue.resumeUnmetered() }
     fun runAction(wake: Boolean = false, message: Notice? = null, block: suspend () -> Unit) {
         viewModelScope.launch {
             val result = attempt { withContext(Dispatchers.IO) {
@@ -101,12 +101,15 @@ class BinderModel(application: android.app.Application) : AndroidViewModel(appli
                         allowPartial = it.allowPartial || op == Action.PARTIAL,problem = Problem.NONE) }
                     withContext(Dispatchers.Main) { tab = 1 }
                 }
-                else -> Unit
             }
         }
     }
     fun save(block: PreferencesState.() -> PreferencesState) {
-        viewModelScope.launch { app.settings.change(block) }
+        viewModelScope.launch {
+            val restricted = prefs.value.unmetered
+            app.settings.change(block)
+            if (restricted && !app.settings.flow.first().unmetered) onForeground()
+        }
     }
     fun refresh() {
         profileJob?.cancel()
@@ -131,7 +134,7 @@ class BinderModel(application: android.app.Application) : AndroidViewModel(appli
                 login = false
                 web = null
                 refresh()
-                preview?.ref?.let(::query)
+                (preview?.ref ?: edit?.let(GalleryRef::parse))?.let(::query)
             } else {
                 account = Account(app.site.account())
                 accountError = true

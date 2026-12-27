@@ -77,7 +77,7 @@ fun BinderTheme(prefs: PreferencesState, content: @Composable () -> Unit) {
 
 @Composable
 fun Tool(icon: ImageVector, label: String, enabled: Boolean = true, click: () -> Unit) {
-    TooltipBox(positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+    TooltipBox(positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(label) } }, state = rememberTooltipState()) {
         IconButton(onClick = click, enabled = enabled) { Icon(icon, label) }
     }

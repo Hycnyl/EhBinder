@@ -44,6 +44,7 @@ val hostParser = tasks.register<Exec>("hostParser") {
 }
 tasks.withType<Test>().configureEach {
     dependsOn(hostParser)
+    inputs.file(file("../native/target/debug/libehbinder.so"))
     if (name == "testDebugUnitTest") outputs.dir(layout.buildDirectory.dir("reader-sample"))
     systemProperty("java.library.path", file("../native/target/debug").absolutePath)
     testLogging { events("failed", "skipped", "passed") }

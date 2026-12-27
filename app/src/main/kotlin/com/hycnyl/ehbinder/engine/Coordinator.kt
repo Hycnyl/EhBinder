@@ -52,11 +52,20 @@ class Coordinator(
                 task = if (task.finished) task.copy(transfer = Transfer.REMOVED)
                     else task.copy(work = Work.FAILED,problem = Problem.SOURCE)
             }
-            if (task.problem == Problem.METERED && !metered())
-                task = task.copy(paused = false,problem = Problem.NONE)
             if (task != before) dao.save(task)
         }
         recovered = true
+    }
+
+    suspend fun resumeUnmetered() {
+        if (settings.flow.first().unmetered && metered()) return
+        for (row in dao.all().filter { it.problem==Problem.METERED }) {
+            store.edit(row.id) {
+                if (it.problem==Problem.METERED && it.paused && !it.cancelled && !it.hidden && it.lane==Lane.IDLE)
+                    it.copy(paused=false,problem=Problem.NONE)
+                else it
+            }
+        }
     }
 
     suspend fun add(p: Preview, option: ArchiveOption, auto: Boolean, reapprove: String? = null): Added {
@@ -106,7 +115,20 @@ class Coordinator(
             } else if (current.metadata == Metadata.FETCH) {
                 fetchMetadata(current)
             } else {
-                if (!current.remote && settings.flow.first().unmetered && metered()) {
+                val prefs = settings.flow.first()
+                if (!current.remote && current.order == Order.CONFIRMED && prefs.tree.isNotBlank()) {
+                    // Only a fresh order passes through this check. A lost reply must
+                    // stay in the site-verification flow, even if another CBZ appeared.
+                    val job = currentCoroutineContext().job
+                    val existing = SafLibrary(context.contentResolver,prefs.tree)
+                        .findEdition(checkNotNull(current.gid),current.version) { job.ensureActive() }
+                    if (existing != null) {
+                        store.edit(id) { it.copy(order=Order.NONE,transfer=Transfer.NONE,work=Work.DONE,
+                            target=prefs.tree,output=existing.uri,problem=Problem.ALREADY,encryptedLink=null,etag=null) }
+                        return
+                    }
+                }
+                if (!current.remote && prefs.unmetered && metered()) {
                     store.edit(id) { it.copy(paused = true,problem = Problem.METERED) }
                     return
                 }
@@ -148,7 +170,6 @@ class Coordinator(
     private suspend fun download(task: ArchiveTask) {
         val id = task.id
         val link = task.encryptedLink?.let { runCatching { vault.open(id,it) }.getOrNull() } ?: throw Halt(Problem.EXPIRED)
-        val prefs = settings.flow.first()
         if (site.account() != task.account) {
             store.edit(id) { it.copy(paused = true,problem = Problem.AUTH) }
             return
@@ -159,7 +180,7 @@ class Coordinator(
             headers(url)
         }
         val zip = transfer.download(request,folder(id)) { progress ->
-            if (prefs.unmetered && metered()) {
+            if (settings.flow.first().unmetered && metered()) {
                 store.edit(id) { it.copy(paused=true,problem=Problem.METERED) }
                 throw CancellationException()
             }
@@ -189,7 +210,8 @@ class Coordinator(
     }
 
     suspend fun pause(id: String, cancel: Boolean = false) {
-        store.edit(id) { it.copy(paused = true,cancelled = cancel,speed = 0) }
+        store.edit(id) { it.copy(paused = true,cancelled = cancel,speed = 0,
+            problem=if (it.problem==Problem.METERED) Problem.NONE else it.problem) }
         running[id]?.cancelAndJoin()
     }
     suspend fun resume(id: String) = store.edit(id) {

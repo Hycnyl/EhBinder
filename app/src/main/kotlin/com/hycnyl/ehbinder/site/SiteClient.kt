@@ -72,8 +72,9 @@ suspend fun ArchiveSite.preview(ref: GalleryRef) = coroutineScope {
     val id = account()
     val info = async { attempt { metadata(listOf(ref))[ref] }.getOrNull() }
     val (options, funds) = quotes(ref)
+    val metadata = info.await()
     require(options.isNotEmpty() && id == account())
-    Preview(ref, id, options, info.await(), funds)
+    Preview(ref,id,options,metadata,funds)
 }
 
 class SiteClient(
@@ -153,7 +154,12 @@ class SiteClient(
         require(account() != null)
         attempt { page("https://e-hentai.org/news.php") }
         coroutineScope {
-            Site.entries.forEach { s -> launch { attempt { page("${s.origin}/uconfig.php") } } }
+            Site.entries.forEach { s -> launch {
+                val settings = "${s.origin}/uconfig.php"
+                // Like Revived, repeat the read-only EX initialization once when
+                // the first response establishes the session via a redirect.
+                if (attempt { page(settings) }.isFailure && s==Site.EX) attempt { page(settings) }
+            } }
         }
         session.flush()
     }

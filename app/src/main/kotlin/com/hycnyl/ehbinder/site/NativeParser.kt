@@ -25,7 +25,8 @@ object NativeParser {
     private inline fun <reified T> read(kind: Int, body: String): T =
         Cbor.decodeFromByteArray(parse(kind, body.toByteArray()) ?: error("Unrecognized page"))
     fun archives(body: String): List<ArchiveOption> = read<List<ArchiveOption>>(0, body)
-        .filter { it.res.matches(Regex("[a-zA-Z0-9_-]{1,32}")) }.distinctBy { it.id }
+        .filter { it.res.matches(Regex("[a-zA-Z0-9_-]{1,32}")) }
+        .groupBy { it.id }.values.mapNotNull { it.distinct().singleOrNull() }
     fun reply(body: String): Reply = read(1, body)
     fun limits(body: String): Limits = read(2, body)
     fun profileUrl(body: String): String = read(3, body)
