@@ -1,0 +1,29 @@
+EhViewer
+Copyright 2014-2016 Hippo Seven
+
+An Unofficial E-Hentai Application for Android.
+
+香风智乃是最可爱的女孩子。
+chino kafuu is the cutest girl.
+
+EhBinder
+Copyright 2026 Hycnyl
+GPL-3.0-or-later
+
+Upstream review and adaptations (GPL-3.0-or-later except where marked):
+https://github.com/Hycnyl/EhViewer-Revived/tree/d47ea5ba9b3d6ee405cefca2571edb40bd25ba2c
+
+- gradlew, gradlew.bat and gradle/wrapper originate from Gradle 9.8.2 via Revived.
+  Apache-2.0. Increased the download timeout, retained distribution checksum.
+- app/src/main/rust/src/parser/{archive,home,profile}.rs, lib.rs and ffi/jvm.rs
+  → native/src. Reduced the HTML parser to account, limits, archive options and
+  acknowledgement. Uses a new JNI namespace, checked UTF-8 and sized CBOR arrays.
+- com.hippo.ehviewer.client EhUrl, EhEngine, GalleryDetailUrlParser, HomeParser,
+  GalleryApiParser, ArchiveParser and ByteBufferSource → site. Kept request fields
+  and gdata bounds, retained raw per-gallery JSON, normalized GP and kGP, split
+  paid submission from read-only status checks. Original Apache-2.0 headers kept.
+- EhCookieStore, ui/login, UConfigScreen, ArchiveList and Theme → site/Session
+  and ui. Independent Android CookieManager, restricted web origins, selectable
+  archive quotes and app-specific Material 3 color schemes.
+
+Apache-2.0 terms are in LICENSE-APACHE. GPL terms are in LICENSE.

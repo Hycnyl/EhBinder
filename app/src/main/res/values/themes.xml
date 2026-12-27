@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.EhBinder" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/splash</item>
+        <item name="android:colorAccent">#146A58</item>
+    </style>
+    <color name="splash">#F5FBF6</color>
+</resources>

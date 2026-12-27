@@ -1,0 +1,62 @@
+"""Offline install/share checks. Run only on a disposable Android emulator."""
+import argparse
+import hashlib
+from pathlib import Path
+import subprocess
+import time
+
+def adb(*args, check=True):
+    return subprocess.run(["adb", *args], stdout=subprocess.PIPE, check=check, timeout=150).stdout
+
+def screen(out, name, needle):
+    deadline = time.monotonic() + 55
+    while time.monotonic() < deadline:
+        adb("shell", "uiautomator", "dump", "/sdcard/window.xml", check=False)
+        xml = adb("exec-out","cat","/sdcard/window.xml",check=False)
+        (out / (name+".xml")).write_bytes(xml)
+        if needle.encode() in xml:
+            (out / (name+".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+            return
+        time.sleep(1)
+    (out / (name+".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+    raise RuntimeError("Screen not found: "+name)
+
+def install(apk, package):
+    digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+    message = adb("install", "-r", "-g", str(apk)).decode()
+    assert "Success" in message, message
+    installed = adb("shell","pm","path",package).decode().strip().splitlines()[0].removeprefix("package:")
+    assert adb("shell","sha256sum",installed).decode().split()[0] == digest
+    print("On-device APK SHA-256 verified", apk.name, digest)
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--apk",type=Path,required=True)
+    p.add_argument("--package",default="com.hycnyl.ehbinder")
+    p.add_argument("--upgrade",type=Path)
+    p.add_argument("--out",type=Path,default=Path("checks"))
+    args=p.parse_args()
+    app=args.package
+    output=args.out
+    output.mkdir(parents=True,exist_ok=True)
+    adb("shell","svc","wifi","disable")
+    adb("shell","svc","data","disable")
+    adb("logcat","-c")
+    try:
+        install(args.apk,app)
+        adb("shell","am","start","-W","-n",app+"/com.hycnyl.ehbinder.MainActivity")
+        screen(output,"downloads","Add gallery")
+        if args.upgrade:
+            install(args.upgrade,app)
+            adb("shell","am","start","-W","-n",app+"/com.hycnyl.ehbinder.MainActivity")
+            screen(output,"reinstall","Add gallery")
+        adb("shell","am","start","-W","-a","android.intent.action.SEND","-t","text/plain",
+            "--es","android.intent.extra.TEXT","https://e-hentai.org/g/1001/1234567890/", "-p",app)
+        screen(output,"share","1234567890")
+        assert adb("shell","pidof",app).strip()
+        print("Offline launch and in-place ACTION_SEND verified")
+    finally:
+        (output/"runtime.txt").write_bytes(adb("logcat","-d","AndroidRuntime:E","*:S",check=False))
+
+if __name__=="__main__":
+    main()
