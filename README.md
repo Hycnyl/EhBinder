@@ -1,6 +1,6 @@
 # EhBinder
 
-[下载正式版](https://github.com/Hycnyl/EhBinder/releases/latest) · [更新说明](releases/v1.0.0.md) · [Android 检查](https://github.com/Hycnyl/EhBinder/actions/workflows/build.yml) · [维护约定](AGENT.md)
+[下载正式版](https://github.com/Hycnyl/EhBinder/releases/latest) · [更新说明](releases/v1.0.1.md) · [Android 检查](https://github.com/Hycnyl/EhBinder/actions/workflows/build.yml) · [维护约定](AGENT.md)
 
 把 [EhViewer Revived](https://github.com/Hycnyl/EhViewer-Revived) 分享的画廊或本地 ZIP、CBZ 整理成 [Mihon](https://github.com/mihonapp/mihon) 书库里独立的一本作品。EhBinder 使用自己的登录会话、任务数据库和暂存目录，不写入阅读器数据库。
 
@@ -13,7 +13,7 @@
 
 ## 安装与使用
 
-要求 Android 8.0 或更高版本。首次安装可选 [通用 APK](https://github.com/Hycnyl/EhBinder/releases/download/v1.0.0/EhBinder-1.0.0-universal.apk) 或 [arm64-v8a APK](https://github.com/Hycnyl/EhBinder/releases/download/v1.0.0/EhBinder-1.0.0-arm64-v8a.apk)。发布页还提供 armeabi-v7a、x86_64 和 x86 包。每台设备只需安装一份，后续直接覆盖升级。
+要求 Android 8.0 或更高版本。首次安装可选 [通用 APK](https://github.com/Hycnyl/EhBinder/releases/download/v1.0.1/EhBinder-1.0.1-universal.apk) 或 [arm64-v8a APK](https://github.com/Hycnyl/EhBinder/releases/download/v1.0.1/EhBinder-1.0.1-arm64-v8a.apk)。发布页还提供 armeabi-v7a、x86_64 和 x86 包。每台设备只需安装一份，后续直接覆盖升级。
 
 1. 在 Mihon 设置好书库位置。打开 EhBinder 的「批量处理」，选择该位置下的 **`local` 文件夹本身**。如尚不存在，可在系统文件选择器中新建。授予读写权限。
 2. 在「下载管理」登录独立账户。从 Revived 分享画廊，或点击「添加画廊」输入完整链接或 GID 和 Token。选择原图或重采样，核对站点、容量和当次费用，确认后才会申请下载。
@@ -28,6 +28,13 @@
 | 恢复 | 直链失效或申请结果不明确时，先「核实原申请」。**再次申请可能重复扣费**。书库授权失效时，重新选择目录并重试处理。 |
 
 H@H 是单独确认的远程派单，由绑定客户端接收。图片配额只供查看，不能用来推算归档费用。账户身份、版本或报价变化会要求重新确认。
+
+### 大文件续传
+
+- 计划切换网络时，先点「暂停」，切换完成后点「继续」。临时断网会自动重试，重试耗尽后点「继续下载」。应用重开时会从磁盘恢复进度，手动暂停的任务仍保持暂停。
+- 服务器支持字节范围时，EhBinder 优先用强 ETag 续传。没有可靠标识时会回读最多 64 KiB，与本地末尾逐字节比对。下载完成后会校验整个 ZIP 和各条目的 CRC。
+- 如果链接被拒绝，可切回原网络点「重试原链接」，或点「核实原申请」只读查询。根据 [EHWiki 的归档说明](https://ehwiki.org/wiki/Archives#Limits)，一条链接有效期一周，最多允许两个 `/24` IP 网段。以站点实际响应为准。
+- 如果服务器忽略大文件的范围请求或文件内容变化，应用会停止拼接并保留进度。**「从头下载」会在确认后删除已下载片段**，继续使用现有链接。重试和续传都不会自动重新申请。
 
 ## 书库与数据
 
@@ -60,6 +67,12 @@ rustup toolchain install 1.94.0 --profile minimal --component rustfmt --target a
 cargo test --locked --manifest-path native/Cargo.toml
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest -PbuildAbis=x86_64
 ./gradlew :app:assembleRelease :app:lintRelease
+```
+
+本地回环测试默认用 16 MiB 模拟 ZIP。要验证 2 GiB 以上的偏移量，可在预留至少 7 GiB 空间后运行以下命令。测试会强制断开两次，核对范围请求和最终 SHA-256。
+
+```sh
+EHBINDER_STRESS_MIB=3072 ./gradlew :app:testDebugUnitTest --tests '*ResumeTransportTest*' --rerun -PbuildAbis=x86_64
 ```
 
 Gradle Wrapper 9.8.2、AGP 9.5.0、Kotlin 2.4.21，其他组件见 [版本目录](gradle/libs.versions.toml) 和 [Cargo.lock](native/Cargo.lock)。Rust 使用 NDK 交叉链接。最低 API 26，目标 API 36，编译 SDK 37.2。

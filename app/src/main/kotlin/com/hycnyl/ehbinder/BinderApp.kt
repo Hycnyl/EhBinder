@@ -20,7 +20,7 @@ open class BinderApp : Application() {
     val settings by lazy { Settings(this) }
     open val http by lazy { networkClient() }
     val userAgent by lazy {
-        runCatching { WebSettings.getDefaultUserAgent(this) }.getOrDefault("EhBinder/1.0")
+        runCatching { WebSettings.getDefaultUserAgent(this) }.getOrDefault("EhBinder/${BuildConfig.VERSION_NAME}")
     }
     open val site by lazy { SiteClient(http, WebSession(), userAgent) }
 }
