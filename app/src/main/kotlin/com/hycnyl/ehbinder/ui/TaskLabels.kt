@@ -53,7 +53,7 @@ fun problemLabel(p: Problem): String = when (p) {
     Problem.CONFLICT -> t("目标名称已占用，未覆盖文件。请核实已有文件或更名。","Name in use. Nothing was overwritten. Check the target or rename.")
     Problem.ALREADY -> t("同版本成品已存在，已跳过。","This edition already exists. Skipped.")
     Problem.VALIDATION -> t("回读校验失败。已保留原包，请检查目标文件。","Read-back verification failed. Check the destination. Source retained.")
-    Problem.DAMAGED_IMAGE -> t("发现损坏或不支持的图片，请修复原包后重试。","Damaged or unsupported image. Repair the source and retry.")
+    Problem.DAMAGED_IMAGE -> t("发现损坏或不支持的图片。修复原包后请重新导入。","Damaged or unsupported image. Repair the source and import it again.")
     Problem.ATTACHMENTS -> t("有未归档的附件或缺页，已保留原包。","Extra files or missing pages. Source retained.")
     Problem.EMPTY -> t("没有可归档的图片。","No supported images found.")
     Problem.LIMIT -> t("条目数量或大小异常，请检查压缩包。","Unusual entry size or count. Check the archive.")

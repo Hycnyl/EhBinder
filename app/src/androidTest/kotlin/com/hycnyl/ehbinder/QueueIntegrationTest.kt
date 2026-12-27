@@ -187,6 +187,48 @@ class QueueIntegrationTest {
         store.db.close()
     }
 
+    @Test fun reselectingRepairedZipRetainsOldCopyAndVerifiesRebuiltBook() = runBlocking(Dispatchers.IO) {
+        val tree = disposableTree()
+        val library = SafLibrary(resolver,tree)
+        val doc = library.create(library.root,"Repair.zip",false)
+        val broken = byteArrayOf(1,2,3,4)
+        library.write(doc.uri).use { it.write(broken) }
+        val store = TaskStore(Room.inMemoryDatabaseBuilder(app,BinderDatabase::class.java).build())
+        HttpClient(MockEngine { error("Local import attempted network access") }).use { client ->
+            val q = Coordinator(app,store,SiteClient(client,simulated,"Test"),settings,TransferEngine(client),AndroidVault()) { emptyMap() }
+            suspend fun add() = q.processor.addLocal(doc.uri,doc.name,-1,tree)
+            suspend fun process(id: String): ArchiveTask {
+                val claim=checkNotNull(store.claim(Lane.PROCESS))
+                assertEquals(id,claim.id)
+                q.execute(claim)
+                return checkNotNull(store.dao.find(id))
+            }
+            val first=add().task
+            q.startWork(first.id)
+            val rejected=process(first.id)
+            assertEquals(Work.FAILED,rejected.work)
+            assertTrue(rejected.ready)
+            assertTrue(add().existing)
+            val repaired=Samples.create(File(app.cacheDir,"repaired.zip"),data=images).readBytes()
+            library.write(doc.uri).use { it.write(repaired) }
+            val next=add()
+            assertFalse(next.existing)
+            assertNotEquals(first.id,next.task.id)
+            assertTrue(checkNotNull(store.dao.find(first.id)).hidden)
+            assertArrayEquals(broken,q.source(first.id).readBytes())
+            val id=next.task.id
+            q.startWork(id)
+            assertEquals(Work.REVIEW,process(id).work)
+            q.processor.approve(id,listOf(0,1,2),emptyList(),"Repaired")
+            val result=process(id)
+            assertEquals(Work.DONE,result.work)
+            assertTrue(add().existing)
+            assertArrayEquals(repaired,library.read(doc.uri).use { it.readBytes() })
+            assertTrue(library.read(checkNotNull(result.output)).use { it.read()==0x50 })
+            store.db.close()
+        }
+    }
+
     @Test fun interruptedSubmissionCanOnlyBeChecked() = runBlocking(Dispatchers.IO) {
         val store = TaskStore(Room.inMemoryDatabaseBuilder(app,BinderDatabase::class.java).build())
         val task = ArchiveTask(key="test",order=Order.SUBMITTING,lane=Lane.DOWNLOAD,submittedAt=1)

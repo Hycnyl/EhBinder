@@ -46,7 +46,7 @@ fun Batch(m: BinderModel, prefs: PreferencesState, tasks: List<ArchiveTask>, not
         if(i>=0) { scroll.scrollToItem(i+2); m.focused=null }
     }
     BackHandler(enabled = selected.isNotEmpty()) { selected=emptyList() }
-    Header(t("批量处理","Batch processing")) {
+    Header(t("批量处理",if (rows.isEmpty()) "Batch processing" else "Batch")) {
         if (rows.isNotEmpty()) FilledTonalButton(import) {
             Icon(Icons.Rounded.Add,null,Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))

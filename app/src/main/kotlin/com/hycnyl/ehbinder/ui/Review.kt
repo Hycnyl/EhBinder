@@ -51,7 +51,9 @@ private fun Thumb(file: File, page: Page) {
                     val e=checkNotNull(zip.getEntry(page.entry))
                     val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
                     zip.getInputStream(e).use { BitmapFactory.decodeStream(it,null,opts) }
+                    if (opts.outWidth <= 0 || opts.outHeight <= 0) return@use null
                     opts.inJustDecodeBounds=false
+                    opts.inSampleSize=1
                     while (maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize > 400) opts.inSampleSize *= 2
                     zip.getInputStream(e).use { BitmapFactory.decodeStream(it,null,opts)?.asImageBitmap() }
                 }
@@ -97,7 +99,7 @@ fun Review(m: BinderModel,task: ArchiveTask,close: () -> Unit) {
         if (index in order.indices && to in order.indices && index!=to) order.add(to,order.removeAt(index))
     }
 
-    LazyVerticalGrid(GridCells.Adaptive(142.dp),state=grid,modifier=Modifier.fillMaxSize().pointerInput(plan) {
+    LazyVerticalGrid(GridCells.Adaptive(136.dp),state=grid,modifier=Modifier.fillMaxSize().pointerInput(plan) {
         var position=Offset.Zero
         fun at(offset:Offset) = grid.layoutInfo.visibleItemsInfo.firstOrNull { cell ->
             cell.key is Int && offset.x >= cell.offset.x && offset.x < cell.offset.x+cell.size.width &&

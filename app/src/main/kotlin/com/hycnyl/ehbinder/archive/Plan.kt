@@ -72,13 +72,32 @@ object PageOrder {
         val flags = mutableSetOf<Issue>()
         if (declared != null && declared != entries.size) flags += Issue.COUNT
         val known = entries.mapNotNull { it.sitePage }
-        if (known.size == entries.size && known.distinct().size == known.size && known.all { it in 1..99_999_999 }) {
-            val ordered = entries.sortedBy { it.sitePage }.map { it.copy(number = it.sitePage) }
-            if (ordered.withIndex().any { (index,p) -> p.number != index+1 }) flags += Issue.GAPS
-            return SequenceResult(ordered,"gallery.json",flags)
-        }
         val stems = entries.map(::stem)
         val front = stems.map { leading.find(it)?.value?.toIntOrNull() }
+        if (known.isNotEmpty()) {
+            val duplicates = known.distinct().size != known.size
+            val complete = known.size == entries.size
+            val valid = !duplicates && known.all { it in 1..(declared ?: 99_999_999) }
+            val numbered = entries.indices.sortedBy { front[it] }
+            val inNameOrder = numbered.mapNotNull { entries[it].sitePage }
+            val disagreement = front.all { it != null } &&
+                (front.distinct().size != front.size || inNameOrder != inNameOrder.sorted())
+            if (!valid || disagreement) {
+                // Two incompatible sources of page numbers must never silently
+                // reassign the user's images. Offer the filename order for review.
+                val fallback = analyze(entries.map { it.copy(sitePage=null) },declared)
+                flags += fallback.issues
+                flags += Issue.CONFLICT
+                if (duplicates) flags += Issue.DUPLICATE_NUMBER
+                return fallback.copy(issues=flags,pages=fallback.pages.map { it.copy(sitePage=null) })
+            }
+            if (complete) {
+                val ordered = entries.sortedBy { it.sitePage }.map { it.copy(number = it.sitePage) }
+                if (ordered.withIndex().any { (index,p) -> p.number != index+1 }) flags += Issue.GAPS
+                return SequenceResult(ordered,"gallery.json",flags)
+            }
+            flags += Issue.AMBIGUOUS
+        }
         val numbers: List<Int?>
         val basis: String
         if (front.all { it != null }) {

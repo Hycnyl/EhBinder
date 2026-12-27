@@ -122,6 +122,22 @@ class ArchiveTest {
             Assert.assertEquals("00000001.jpg",normal().second.outputName(0))
         } finally { Locale.setDefault(old) }
     }
+    @Test fun incompatiblePageMapsRequireReviewAndCannotInventSiteNumbers() {
+        fun sequence(vararg known: Int?) = PageOrder.analyze(known.mapIndexed { i,n ->
+            Page("00${i+1}_page.jpg","jpg",1,1,"image",sitePage=n)
+        },known.size)
+        val reversed=sequence(3,2,1)
+        Assert.assertTrue(Issue.CONFLICT in reversed.issues)
+        Assert.assertEquals("001_page.jpg",reversed.pages.first().entry)
+        Assert.assertTrue(reversed.pages.all { it.sitePage==null })
+        Assert.assertTrue(Issue.DUPLICATE_NUMBER in sequence(1,1,3).issues)
+        Assert.assertTrue(Issue.AMBIGUOUS in sequence(1,null,3).issues)
+        Assert.assertTrue(Issue.CONFLICT in sequence(1,2,50).issues)
+        val known=sequence(1,2,3)
+        Assert.assertEquals("gallery.json",known.basis)
+        Assert.assertTrue(known.issues.isEmpty())
+    }
+
     @Test fun rejectsTruncatedCentralDirectoryAndChangedSource() {
         val (f,p)=normal()
         val out=output(f,p)

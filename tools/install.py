@@ -9,6 +9,7 @@ import re
 import sys
 
 from device import Device
+from import_ui import archive_offline
 from smoke import adb, install, screen, tap
 
 PACKAGE = "com.hycnyl.ehbinder"
@@ -93,6 +94,7 @@ def main():
             device.screen("preferences")
             assert device.find("Dark") is not None
             device.tap("Downloads")
+            archive_offline(device, PACKAGE)
         adb("shell", "am", "start", "-W", "-a", "android.intent.action.SEND", "-t", "text/plain",
             "--es", "android.intent.extra.TEXT", "https://e-hentai.org/g/1001/1234567890/", "-p", PACKAGE)
         screen(output, "share", "1234567890")

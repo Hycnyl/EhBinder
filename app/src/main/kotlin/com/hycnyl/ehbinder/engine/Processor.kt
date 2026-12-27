@@ -19,14 +19,44 @@ class Processor(
 ) {
     private val dao = store.dao
 
-    suspend fun addLocal(uri: String, name: String, size: Long, target: String): Added = store.db.withTransaction {
+    suspend fun addLocal(uri: String, name: String, size: Long, target: String): Added {
         val key = "file:" + "$uri|$target".sha256()
-        val known = dao.byKey(key)
-        val task = known?.copy(hidden=false,paused=if (known.hidden) false else known.paused)
-            ?: ArchiveTask(key = key,externalUri = uri,originalName = name, title = name.substringBeforeLast('.'),
-                total = size,auto = false)
-        dao.save(task)
-        Added(task, known != null)
+        val previous = dao.byKey(key)
+        // A DocumentsProvider can keep the same URI after an in-place repair.
+        // Do I/O outside the transaction. A replacement receives its own staging
+        // folder. The old copy remains exportable, even if the provider changed.
+        val replace = if (previous == null || previous.active) false else when {
+            previous.work == Work.DONE && previous.output != null -> {
+                val destinationMissing = try {
+                    library(previous.target).read(previous.output).use { it.read() == -1 }
+                } catch (_: FileNotFoundException) { true }
+                catch (_: IOException) { false }
+                catch (_: SecurityException) { false }
+                destinationMissing || size > 0 && previous.total > 0 && size != previous.total
+            }
+            previous.work == Work.FAILED && previous.problem in setOf(
+                Problem.INVALID_ZIP,Problem.DAMAGED_IMAGE,Problem.SOURCE,Problem.EMPTY,Problem.LIMIT,
+                Problem.ENCRYPTED,Problem.DUPLICATE,Problem.UNSUPPORTED,Problem.CHANGED,
+            ) -> {
+                val job=currentCoroutineContext().job
+                previous.sourceHash == null || previous.problem == Problem.CHANGED ||
+                    openExternal(uri).use { it.pump(checkpoint={job.ensureActive()}).sha } != previous.sourceHash
+            }
+            else -> false
+        }
+        return store.db.withTransaction {
+            val found = dao.byKey(key)
+            val changed = replace && found != null && found == previous
+            if (changed) {
+                dao.save(found.copy(key="previous:${found.id}",hidden=true,paused=true))
+            }
+            val known = found.takeUnless { changed }
+            val task = known?.copy(hidden=false,paused=if (known.hidden) false else known.paused)
+                ?: ArchiveTask(key=key,externalUri=uri,originalName=name,title=name.substringBeforeLast('.'),
+                    total=size,auto=false)
+            dao.save(task)
+            Added(task,known != null)
+        }
     }
 
     suspend fun stageTransient(task: ArchiveTask) {
@@ -137,12 +167,18 @@ class Processor(
             }
         }
         val source=ensureSource(t,checkpoint)
+        val digest=source.digest(checkpoint)
+        guard(t.sourceHash==null || t.sourceHash==digest,Problem.CHANGED)
+        if (t.imported && !t.ready) {
+            // Record the local copy before parsing. Malformed inputs must remain
+            // visible to storage management even if no plan can be generated.
+            store.edit(id) { it.copy(transfer=Transfer.COMPLETE,sourceHash=digest,bytes=source.length(),total=source.length()) }
+        }
         val p = if (a != null) {
-            load(a).also { guard(it.sourceHash == source.digest(checkpoint),Problem.CHANGED) }
+            load(a).also { guard(it.sourceHash == digest,Problem.CHANGED) }
         } else {
             val snapshot=dao.snapshot(id)
-            val analysis=Scanner.analyze(source,SourceInfo(t.originalName,t.ref,snapshot?.data(),t.version,prefs.japanese,t.allowPartial,t.profile),checkpoint)
-            guard(t.sourceHash==null || t.sourceHash==analysis.sourceHash,Problem.CHANGED)
+            val analysis=Scanner.analyze(source,SourceInfo(t.originalName,t.ref,snapshot?.data(),t.version,prefs.japanese,t.allowPartial,t.profile),checkpoint,digest)
             a=savePlan(id,tree,analysis,null,t.nameOverride)
             analysis
         }

@@ -70,7 +70,7 @@ class Device:
             if self.find("Show roots", "Open navigation drawer") is not None:
                 self.tap("Show roots", "Open navigation drawer")
                 self.screen("volumes")
-            self.tap("sdk_gphone", "Internal storage", "Android SDK", "emulated", contains=True)
+            self.tap("sdk_gphone", "Internal storage", "Android SDK", "emulated", contains=True, last=True)
             self.screen("root")
         if self.find(name) is None:
             self.swipe(.6, .8, .6, .25)

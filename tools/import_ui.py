@@ -24,7 +24,7 @@ def archive_offline(d, package):
             z.writestr(name, path.read_bytes())
         z.writestr("gallery.json", json.dumps(metadata))
     remote = "/sdcard/AaFixture/Book.zip"
-    adb("shell", "mkdir", "-p", "/sdcard/AaFixture")
+    adb("shell", "mkdir", "-p", "/sdcard/AaFixture", "/sdcard/AaBinderTest")
     adb("push", str(original), remote)
     adb("shell", "am", "force-stop", package)
     adb("shell", "am", "start", "-W", "-n", package+"/com.hycnyl.ehbinder.MainActivity")
@@ -32,7 +32,6 @@ def archive_offline(d, package):
     d.tap("Batch")
     d.screen("library")
     if d.tap("Choose library folder", optional=True):
-        adb("shell", "mkdir", "-p", "/sdcard/AaBinderTest")
         d.tree("AaBinderTest")
         d.screen("grant-complete", 2)
     assert d.find("AaBinderTest") is not None
@@ -41,7 +40,8 @@ def archive_offline(d, package):
     if d.find("Book.zip") is None and d.find("AaFixture") is None:
         if d.tap("Show roots", "Open navigation drawer", optional=True):
             d.screen("volume-list")
-        d.tap("sdk_gphone", "Internal storage", "Android SDK", contains=True)
+        # Both a breadcrumb and the drawer may have the volume name.
+        d.tap("sdk_gphone", "Internal storage", "Android SDK", contains=True, last=True)
         d.screen("storage")
     if d.tap("AaFixture", optional=True):
         d.screen("file")

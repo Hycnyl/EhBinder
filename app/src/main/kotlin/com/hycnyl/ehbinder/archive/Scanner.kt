@@ -67,8 +67,10 @@ fun ZipFile.readTextChecked(e: ZipEntry): String {
 }
 
 object Scanner {
-    fun analyze(file: File, source: SourceInfo, checkpoint: () -> Unit = {}): ArchivePlan {
-        val digest = file.digest(checkpoint)
+    fun analyze(
+        file: File, source: SourceInfo, checkpoint: () -> Unit = {},
+        digest: String = file.digest(checkpoint),
+    ): ArchivePlan {
         val flags = linkedSetOf<Issue>()
         val extras = mutableListOf<String>()
         val images = mutableListOf<Page>()
@@ -143,12 +145,20 @@ object Scanner {
         val title = (if (source.raw == null && !source.japanese) previousArchive.field("title") else null)
             ?: raw.title(source.japanese) ?: xmlTitle ?: source.name.substringBeforeLast('.')
         val declared = raw.field("filecount")?.toIntOrNull()?.takeIf { it>0 } ?: comic?.pageCount?.takeIf { it>0 }
-        val priorMap = (previous?.get("pages") as? JsonArray)?.mapNotNull { it as? JsonObject }
+        val savedPages = previous?.get("pages") as? JsonArray
+        val indexed = savedPages?.mapNotNull { it as? JsonObject }
             ?.associateBy { it.field("outputName") }.orEmpty()
+        val priorMap = if (savedPages != null && (indexed.size != savedPages.size || null in indexed ||
+                indexed.keys != images.map { it.entry }.toSet())) {
+            flags += Issue.CONFLICT
+            emptyMap()
+        } else indexed
         val sequence = PageOrder.analyze(images.map { page ->
             val old = priorMap[page.entry] ?: return@map page
             if (old.field("sha256")?.let { it != page.sha } == true) { flags += Issue.CONFLICT; return@map page }
-            page.copy(original = old.field("originalEntry") ?: page.entry,sitePage = old.field("sitePage")?.toIntOrNull()?.takeIf { it in 1..99_999_999 })
+            val known = old.field("sitePage")?.toIntOrNull()?.takeIf { it in 1..99_999_999 }
+            if (old.field("sitePage") != null && known == null) flags += Issue.CONFLICT
+            page.copy(original = old.field("originalEntry") ?: page.entry,sitePage = known)
         },declared)
         flags += sequence.issues
         val version = if (source.version == "local") previousSource.field("archiveVersion")
