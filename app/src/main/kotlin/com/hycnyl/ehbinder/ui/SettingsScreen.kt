@@ -169,9 +169,11 @@ fun SettingsScreen(m: BinderModel, prefs: PreferencesState) {
 private fun StagedFiles(m: BinderModel, rows: List<ArchiveTask>, usage: Long?) {
     var remove by rememberSaveable { mutableStateOf<String?>(null) }
     var exporting by rememberSaveable { mutableStateOf<String?>(null) }
+    var cleanExport by rememberSaveable { mutableStateOf(false) }
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        exporting?.let { id -> if(uri!=null) m.export(id,uri) }
+        exporting?.let { id -> if(uri!=null) m.export(id,uri,cleanExport) }
         exporting=null
+        cleanExport=false
     }
     val shown=rows.filter { it.ready || !it.imported && it.transfer!=Transfer.REMOVED && (it.bytes>0 || it.transfer==Transfer.FAILED) }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -190,7 +192,7 @@ private fun StagedFiles(m: BinderModel, rows: List<ArchiveTask>, usage: Long?) {
                     Text(bytes(row.bytes)+"   ·   "+(if (row.imported) t("导入副本","Import copy") else stateLabel(row)),
                         style=MaterialTheme.typography.bodySmall)
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        if(row.ready) TextButton({exporting=row.id;export.launch(row.originalName)}) { Text(t("导出 ZIP","Export ZIP")) }
+                        if(row.ready) TextButton({cleanExport=false;exporting=row.id;export.launch(row.originalName)}) { Text(t("导出 ZIP","Export ZIP")) }
                         if(row.hidden) TextButton({
                             m.runAction { m.app.store.edit(row.id) { it.copy(hidden=false) } }
                         }) { Text(t("恢复记录","Restore record")) }
@@ -204,10 +206,19 @@ private fun StagedFiles(m: BinderModel, rows: List<ArchiveTask>, usage: Long?) {
     }
     rows.find { it.id==remove }?.let { item ->
         AlertDialog(onDismissRequest={remove=null},title={Text(if(item.imported) t("清理暂存副本？","Remove staged copy?") else t("永久删除原包？","Delete source permanently?"))},
-            text={Text(item.title+"\n\n"+ if(item.imported) t("核对外部原件仍完整可读后，仅删除暂存副本。","Only the staged copy is deleted after verifying the external original.") else t("仅删除应用暂存的这个 ZIP 和对应的下载片段。此操作无法撤销。",
+            text={Text(item.title+"\n\n"+ if(item.imported) t("仅删除暂存副本。若外部原件已移走或修改，请选择导出并清理，校验导出文件后再删除副本。",
+                    "Remove only the staged copy. If the original moved or changed, export and remove to verify a new copy first.") else t("仅删除应用暂存的这个 ZIP 和对应的下载片段。此操作无法撤销。",
                 "Remove this app's staged ZIP and its partial download. This cannot be undone."))},
             confirmButton={TextButton({remove=null;m.action(item,Action.DELETE)}){Text(t("删除","Delete"))}},
-            dismissButton={TextButton({remove=null}){Text(t("取消","Cancel"))}})
+            dismissButton={
+                if(item.imported) TextButton({
+                    remove=null
+                    cleanExport=true
+                    exporting=item.id
+                    export.launch(item.originalName)
+                }) { Text(t("导出并清理","Export and remove")) }
+                TextButton({remove=null}){Text(t("取消","Cancel"))}
+            })
     }
 }
 

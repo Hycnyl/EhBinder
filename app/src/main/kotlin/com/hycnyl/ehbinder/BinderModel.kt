@@ -10,7 +10,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 enum class Action { PAUSE, CANCEL, RESUME, RETRY, FIRST, HIDE, DELETE, META, PROCESS, PARTIAL, REPRICE }
-enum class Notice { INVALID, QUERY, AUTH, SAVED, SIGNED_OUT, BUSY, EXISTS, FAILED, QUEUED, EXPORTED, STOPPED, TARGET }
+enum class Notice { INVALID, AUTH, SIGNED_OUT, EXISTS, FAILED, QUEUED, EXPORTED, STOPPED }
 class BinderModel(application: android.app.Application) : AndroidViewModel(application) {
     val app = application as BinderApp
     val prefs = app.settings.flow.stateIn(viewModelScope, SharingStarted.Eagerly, PreferencesState())
@@ -83,7 +83,11 @@ class BinderModel(application: android.app.Application) : AndroidViewModel(appli
         reapprove = task.id
         task.ref?.let(::query)
     }
-    fun export(id: String, uri: Uri) = runAction(message = Notice.EXPORTED) { queue.export(id,uri) }
+    fun export(id: String, uri: Uri, cleanImport: Boolean = false) = runAction(message = Notice.EXPORTED) {
+        if (cleanImport) check(app.store.dao.find(id)?.imported==true)
+        queue.export(id,uri)
+        if (cleanImport) queue.deleteSource(id,uri)
+    }
     fun action(t: ArchiveTask, op: Action) {
         if (op == Action.REPRICE) { reprice(t); return }
         runAction(wake = op !in setOf(Action.CANCEL, Action.PAUSE, Action.HIDE, Action.DELETE)) {

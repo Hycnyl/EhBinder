@@ -197,8 +197,10 @@ class Processor(
         if (entry.directoryUri==null) {
             // Reuse a previously verified, byte-identical local import only after
             // checking the recorded URI. A stale record must not hide a missing book.
-            val prior=dao.byHash(tree,p.sourceHash)
-            if (prior!=null && prior.taskId!=id && prior.finalUri!=null && prior.expectedHash!=null && prior.version==p.version) {
+            // Different galleries can have identical image archives. Never use
+            // their ZIP hash alone as a substitute for an edition's identity.
+            val prior=dao.byHash(tree,p.sourceHash,p.gid,p.version)
+            if (prior!=null && prior.taskId!=id && prior.finalUri!=null && prior.expectedHash!=null) {
                 val valid=attempt {
                     val oldPlan=load(prior)
                     disk.read(prior.finalUri).use { profile.verify(it,oldPlan,prior.expectedHash,checkpoint) }
@@ -241,10 +243,9 @@ class Processor(
             dao.save(entry.copy(finalUri=uri,directory=name))
             store.edit(id) { it.copy(work=Work.DONE,output=uri,keepSource=true,problem=Problem.ALREADY) }
         }
-        // A skipped item cannot authorize deleting an internal download.
-        if (dao.find(id)?.imported==true && File(directory(id),"source.zip").delete()) {
-            store.edit(id) { it.copy(transfer=Transfer.REMOVED) }
-        }
+        // A matching identity doesn't prove that our input and every page of
+        // the existing CBZ are identical. Keep even a staged import until the
+        // user explicitly cleans it up.
     }
 
     private suspend fun finish(a: ArchiveArtifact, plan: ArchivePlan, checkpoint: () -> Unit) {
@@ -254,7 +255,7 @@ class Processor(
         val item=store.db.withTransaction {
             dao.save(verified)
             store.edit(id) {
-                it.copy(work=if(it.imported || !plan.retain) Work.CLEANING else Work.DONE,
+                it.copy(work=if(!plan.retain) Work.CLEANING else Work.DONE,
                     page=plan.order.size,output=a.finalUri,keepSource=plan.retain,
                     problem=if(plan.retain) Problem.ATTACHMENTS else Problem.NONE)
             }
@@ -268,7 +269,7 @@ class Processor(
         val file=File(directory(t.id),"source.zip")
         if (file.isFile) {
             val plan=load(a)
-            guard(t.imported || !plan.retain && !t.keepSource,Problem.CLEANUP)
+            guard(!plan.retain && !t.keepSource,Problem.CLEANUP)
             // A cleanup retry may be hours later. Never assume that the URI still
             // refers to the originally verified bytes.
             library(a.tree).read(a.finalUri).use {

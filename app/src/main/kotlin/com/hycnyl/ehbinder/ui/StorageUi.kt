@@ -37,7 +37,7 @@ fun folderPicker(m: BinderModel): (String?) -> Unit {
         pending = null
         val intent=result.data
         if (intent!=null && result.resultCode==Activity.RESULT_OK) intent.data?.let { uri ->
-            m.runAction(wake=true,message=Notice.SAVED) {
+            m.runAction(wake=true) {
                 val resolver=m.app.contentResolver
                 resolver.takeTree(uri,intent.flags)
                 val tree=uri.toString()

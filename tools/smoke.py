@@ -20,10 +20,36 @@ def offline():
         adb("shell", "settings", "put", "global", "airplane_mode_on", "1", check=False)
         adb("shell", "am", "broadcast", "-a", "android.intent.action.AIRPLANE_MODE",
             "--ez", "state", "true", check=False)
+        if adb("shell","settings","get","global","wifi_on",check=False).strip() == b"1":
+            # On an Oreo AVD svc can report 137 without ever changing Wi-Fi.
+            # Use Android's own Settings switch and still verify the default route.
+            adb("shell","am","start","-W","-a","android.settings.WIFI_SETTINGS")
+            try:
+                for _ in range(3):
+                    time.sleep(1)
+                    adb("shell","uiautomator","dump","/sdcard/wifi.xml",check=False)
+                    xml = adb("exec-out","cat","/sdcard/wifi.xml",check=False)
+                    if not xml.startswith(b"<?xml"):
+                        print("Wi-Fi settings not ready", flush=True)
+                        continue
+                    switches = [n for n in ET.fromstring(xml).iter("node")
+                                if n.get("class") == "android.widget.Switch"]
+                    if switches:
+                        switch = switches[0]
+                        print("Wi-Fi toggle initially checked:", switch.get("checked"), flush=True)
+                        if switch.get("checked") == "true":
+                            x,y,u,v = map(int, re.findall(r"\d+", switch.get("bounds")))
+                            adb("shell","input","tap",str((x+u)//2),str((y+v)//2))
+                            time.sleep(2)
+                        break
+            finally:
+                adb("shell","input","keyevent","KEYCODE_HOME",check=False)
     needs = {"wifi": "wifi_on", "data": "mobile_data"}
     for attempt in range(8):
         success = True
         for service, setting in needs.items():
+            if oreo and adb("shell","settings","get","global",setting,check=False).strip() == b"0":
+                continue
             try:
                 adb("shell", "svc", service, "disable")
             except subprocess.CalledProcessError:

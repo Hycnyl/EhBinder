@@ -86,8 +86,10 @@ interface TaskDao {
     @Query("SELECT * FROM artifacts WHERE taskId=:id") suspend fun artifact(id: String): ArchiveArtifact?
     @Query("SELECT * FROM artifacts WHERE tree=:tree AND gid=:gid AND verifiedAt IS NOT NULL")
     suspend fun books(tree: String, gid: Long): List<ArchiveArtifact>
-    @Query("SELECT * FROM artifacts WHERE tree=:tree AND sourceHash=:hash AND verifiedAt IS NOT NULL LIMIT 1")
-    suspend fun byHash(tree: String, hash: String): ArchiveArtifact?
+    @Query("""SELECT * FROM artifacts WHERE tree=:tree AND sourceHash=:hash
+        AND gid IS :gid AND version=:version AND verifiedAt IS NOT NULL
+        ORDER BY verifiedAt DESC LIMIT 1""")
+    suspend fun byHash(tree: String, hash: String, gid: Long?, version: String): ArchiveArtifact?
     @Query("""SELECT * FROM tasks WHERE hidden=0 AND lane='IDLE' AND paused=0 AND cancelled=0 AND
         (metadata='FETCH' OR `order` IN ('CONFIRMED','VERIFY','PREPARING') OR transfer='QUEUED')
         ORDER BY priority DESC, created LIMIT 1""")

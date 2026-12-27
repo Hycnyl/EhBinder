@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -230,6 +231,13 @@ class QueueIntegrationTest {
             assertNotEquals(first.id,next.task.id)
             assertTrue(checkNotNull(store.dao.find(first.id)).hidden)
             assertArrayEquals(broken,q.source(first.id).readBytes())
+            assertTrue(attempt { q.deleteSource(first.id) }.isFailure)
+            assertTrue(q.source(first.id).exists())
+            val backup=library.create(library.root,"Backup.zip",false)
+            q.export(first.id,Uri.parse(backup.uri))
+            q.deleteSource(first.id,Uri.parse(backup.uri))
+            assertFalse(q.source(first.id).exists())
+            assertArrayEquals(broken,library.read(backup.uri).use { it.readBytes() })
             val id=next.task.id
             q.startWork(id)
             assertEquals(Work.REVIEW,process(id).work)
@@ -261,7 +269,7 @@ class QueueIntegrationTest {
                 }
                 "/api.php" -> {
                     records.incrementAndGet()
-                    respond("""{"gmetadata":[{"gid":60101,"title":"Delayed Metadata","filecount":3},{"gid":60102,"title":"Keep Local","filecount":3}]}""")
+                    respond("""{"gmetadata":[{"gid":60101,"title":"Delayed Metadata","filecount":3},{"gid":60102,"title":"Delayed Metadata","filecount":3}]}""")
                 }
                 else -> error("Unexpected endpoint")
             }
@@ -298,10 +306,78 @@ class QueueIntegrationTest {
             q.startWork(other)
             step(Lane.PROCESS)
             assertEquals(Work.DONE,store.dao.find(other)?.work)
+            // Same title, source bytes and edition. Both GIDs must keep their
+            // own path and their own metadata, even in the same library.
+            assertNotEquals(store.dao.find(id)?.output,store.dao.find(other)?.output)
+            val book=SafLibrary(resolver,tree)
+            for ((taskId,gid) in listOf(id to 60101L,other to 60102L)) {
+                val artifact=checkNotNull(store.dao.artifact(taskId))
+                assertEquals("$gid-Delayed Metadata",artifact.directory)
+                assertEquals("$gid.cbz",artifact.filename)
+                assertNotNull(artifact.verifiedAt)
+                ZipInputStream(book.read(checkNotNull(artifact.finalUri))).use { zip ->
+                    repeat(4) { assertNotNull(zip.nextEntry) }
+                    assertEquals(JSON_NAME,zip.nextEntry.name)
+                    val json=codec.parseToJsonElement(zip.readBytes().decodeToString()).jsonObject
+                    assertEquals(gid.toString(),json.getValue("source").jsonObject.field("gid"))
+                    assertEquals(gid.toString(),json.getValue("gallery").jsonObject.field("gid"))
+                }
+            }
             assertEquals(2,posts.get())
             assertEquals(2,downloads.get())
             assertEquals(3,records.get())
             store.db.close()
+        }
+    }
+
+    @Test fun isolatedAndroidCookieJarBridgesBothSignInPathsAndSignsOut() = runBlocking(Dispatchers.IO) {
+        disposableTree()
+        val session=withContext(Dispatchers.Main) { WebSession() }
+        // This runner uses a fresh app sandbox. No external requests can leave
+        // the MockEngine and no real account or pre-existing session is used.
+        check(session.account()==null)
+        val logins=AtomicInteger()
+        val mock=MockEngine { request ->
+            if (request.method==HttpMethod.Post) {
+                assertEquals(LOGIN+"&CODE=01",request.url.toString())
+                logins.incrementAndGet()
+                respond("",HttpStatusCode.Found,headersOf(HttpHeaders.SetCookie,listOf(
+                    "ipb_member_id=42; Domain=.e-hentai.org; Path=/; Secure; HttpOnly",
+                    "ipb_pass_hash=fixture; Domain=.e-hentai.org; Path=/; Secure; HttpOnly",
+                )))
+            } else when (request.url.encodedPath) {
+                "/" -> respond("""<div id="userlinks"><a href="/user">Profile</a></div>""")
+                "/user" -> respond("""<table><tr class="row1"><td><div>Binder Test</div><div><img src="/avatar.png"></div></td></tr></table>""")
+                "/exchange.php" -> respond("Available: 10.5 kGP Available: 89 Credits")
+                "/home.php" -> respond("""<div class="homebox"><strong>42</strong><strong>1,200</strong><strong>5</strong></div>""")
+                "/news.php","/uconfig.php" -> respond("settings")
+                else -> error("Unexpected login request")
+            }
+        }
+        HttpClient(mock) { followRedirects=false }.use { http ->
+            val client=SiteClient(http,session,"Test")
+            try {
+                client.signIn("Binder Test","fixture")
+                assertEquals("member:42".sha256(),client.account())
+                val details=client.details()
+                assertEquals("Binder Test",details.profile?.displayName)
+                assertEquals("$FORUMS/avatar.png",details.profile?.avatar)
+                assertEquals(Funds(10500,89),details.funds)
+                assertEquals(Limits(42,1200,5),details.limits)
+                val jar=android.webkit.CookieManager.getInstance()
+                for (site in Site.entries) {
+                    val browser=jar.getCookie(site.origin+"/uconfig.php").orEmpty()
+                    assertEquals("42",cookieMap(browser)["ipb_member_id"])
+                }
+                assertNull(session.header("https://fixture.invalid"))
+                client.cookieLogin("43","changed","sample")
+                assertEquals("member:43".sha256(),client.account())
+                assertEquals("sample",cookieMap(session.header(Site.EX.origin).orEmpty())["igneous"])
+                assertFalse(cookieMap(session.header(Site.E.origin).orEmpty()).containsKey("igneous"))
+                assertEquals(1,logins.get())
+            } finally { client.logout() }
+            assertNull(session.account())
+            assertTrue(Site.entries.none { "ipb_member_id" in session.header(it.origin).orEmpty() })
         }
     }
 

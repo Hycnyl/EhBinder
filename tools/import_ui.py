@@ -33,9 +33,14 @@ def archive_offline(d, package):
     if d.tap("Choose library folder", optional=True):
         d.tree("AaBinderTest")
         d.screen("grant-complete", 2)
+        if d.find("Library folder saved") is not None:
+            d.screen("library-ready", 4)
     assert d.find("AaBinderTest") is not None
     adb("shell", "mkdir", "-p", "/sdcard/AaFixture")
     adb("push", str(original), remote)
+    if d.find("Choose files", "Import") is None:
+        d.swipe(.6,.74,.6,.38)
+        d.screen("import-actions")
     d.tap("Choose files", "Import")
     d.screen("picker")
     if d.find("Book.zip") is None and d.find("AaFixture") is None:

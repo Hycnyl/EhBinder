@@ -78,7 +78,6 @@ fun MainScreen(m: BinderModel) {
         val snackbar = remember { SnackbarHostState() }
         val messages = mapOf(Notice.INVALID to t("无效的画廊链接","Invalid gallery link"),
             Notice.AUTH to t("登录失败，请检查登录信息","Sign-in failed. Check your details."),
-            Notice.SAVED to t("已保存书库目录","Library folder saved"),
             Notice.EXPORTED to t("原包已导出并通过校验","Exported and verified"),
             Notice.FAILED to t("操作未完成，请检查文件和授权后重试","Could not complete the action. Check files and permissions."),
             Notice.QUEUED to t("已加入队列","Added to the queue"),

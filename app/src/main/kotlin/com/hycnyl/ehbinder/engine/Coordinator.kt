@@ -234,16 +234,16 @@ class Coordinator(
         check(it.safeToRemove)
         it.copy(hidden=true,paused=true)
     }
-    suspend fun deleteSource(id: String) {
+    suspend fun deleteSource(id: String, backup: Uri? = null) {
         val task = checkNotNull(dao.find(id))
         require(task.safeToRemove && !task.active)
         val zip = source(id)
         if (task.imported) {
             // Imported copies may be the only readable copy when a provider
             // granted temporary access. Protect them on a manual clean-up too.
-            val sourceUri = checkNotNull(task.externalUri).toUri()
+            val sourceUri = backup ?: checkNotNull(task.externalUri).toUri()
             val original = context.contentResolver.openInputStream(sourceUri)?.use { it.pump() }
-            guard(original != null && original.sha == zip.digest(),Problem.CHANGED)
+            guard(original != null && original.sha == zip.digest() && original.sha == task.sourceHash,Problem.CHANGED)
         }
         store.db.withTransaction {
             val now = checkNotNull(dao.find(id))

@@ -116,8 +116,17 @@ def verify_apk(apk, abi, info, signed):
                 all(f"lib/{a}/libehbinder.so" in libs for a in expected), f"Missing or incorrect ABI: {apk.name}")
         for path in libs:
             verify_elf(archive, path)
-        require(any(b"Lcom/hycnyl/ehbinder/site/NativeParser;" in archive.read(path)
-                    for path in paths if re.fullmatch(r"classes\d*\.dex", path)), "Missing R8 JNI class")
+        require(not any(p.startswith(("assets/pages/", "assets/com.hycnyl.ehbinder.data.BinderDatabase/"))
+                        for p in paths), "Unexpected instrumentation asset")
+        jni = False
+        for path in paths:
+            if not re.fullmatch(r"classes\d*\.dex", path):
+                continue
+            dex = archive.read(path)
+            jni |= b"Lcom/hycnyl/ehbinder/site/NativeParser;" in dex
+            require(not any(value in dex for value in (b"fixture.invalid", b"Lcom/hycnyl/ehbinder/ScenarioRunner;",
+                            b"Lcom/hycnyl/ehbinder/ScenarioApp;")), "Unexpected fixture in release DEX")
+        require(jni, "Missing R8 JNI class")
     details = run(tools() / "aapt", "dump", "badging", apk).decode()
     for marker in (f"name='{PACKAGE}'", f"versionCode='{info['versionCode']}'", f"versionName='{info['versionName']}'",
                    f"sdkVersion:'{info['minimumSdk']}'", f"targetSdkVersion:'{info['targetSdk']}'", "application-label:'EhBinder'"):

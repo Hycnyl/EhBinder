@@ -54,7 +54,7 @@ fun problemLabel(p: Problem): String = when (p) {
     Problem.ALREADY -> t("同版本成品已存在，已跳过。","This edition already exists. Skipped.")
     Problem.VALIDATION -> t("回读校验失败。已保留原包，请检查目标文件。","Read-back verification failed. Check the destination. Source retained.")
     Problem.DAMAGED_IMAGE -> t("发现损坏或不支持的图片。修复原包后请重新导入。","Damaged or unsupported image. Repair the source and import it again.")
-    Problem.ATTACHMENTS -> t("有未归档的附件或缺页，已保留原包。","Extra files or missing pages. Source retained.")
+    Problem.ATTACHMENTS -> t("附件、资料或页数仍需核对，已保留暂存原包。","Check attachments, metadata or page count. Staged source retained.")
     Problem.EMPTY -> t("没有可归档的图片。","No supported images found.")
     Problem.LIMIT -> t("条目数量或大小异常，请检查压缩包。","Unusual entry size or count. Check the archive.")
     Problem.ENCRYPTED -> t("请先在本机解密压缩包。","Decrypt the archive before importing.")

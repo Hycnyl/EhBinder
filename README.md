@@ -4,6 +4,13 @@
 
 把 [EhViewer Revived](https://github.com/Hycnyl/EhViewer-Revived) 分享的画廊或本地 ZIP、CBZ 整理成 [Mihon](https://github.com/mihonapp/mihon) 书库里独立的一本作品。EhBinder 使用自己的登录会话、任务数据库和暂存目录，不写入阅读器数据库。
 
+<p align="center">
+  <img src="art/downloads.png" alt="下载管理，深色主题" width="23%">
+  <img src="art/batch.png" alt="批量处理与书库选择" width="23%">
+  <img src="art/review.png" alt="缩略图页序校对，浅色主题" width="23%">
+  <img src="art/settings.png" alt="设置、语言与外观" width="23%">
+</p>
+
 ## 安装与使用
 
 要求 Android 8.0 或更高版本。首次安装可选 [通用 APK](https://github.com/Hycnyl/EhBinder/releases/download/v1.0.0/EhBinder-1.0.0-universal.apk) 或 [arm64-v8a APK](https://github.com/Hycnyl/EhBinder/releases/download/v1.0.0/EhBinder-1.0.0-arm64-v8a.apk)。发布页还提供 armeabi-v7a、x86_64 和 x86 包。每台设备只需安装一份，后续直接覆盖升级。
@@ -41,6 +48,7 @@ Mihon CBZ v1 保留图片原始字节，所有条目均使用 ZIP STORED。包�
 - 同一书库中同 GID、同版本的成品默认跳过。原图和重采样使用不同目录。无 GID 的本地文件以原文件名建目录，重名时请改名。
 - 任务使用应用专属暂存，卸载会清空。需要保留的 ZIP 请先在「设置」的存储管理中导出。移除任务记录与删除暂存原包是两个操作。
 - 写入中断、空间不足或校验失败会保留原包。通过成品回读和登记后才清理符合条件的内部原包，含额外附件或存在缺页风险的原包会保留供检查。
+- 清理导入副本前会核对外部原件。原件已改变或移走时，可以选择「导出并清理」，验证导出文件后再清理暂存副本。
 
 ## 从源码构建
 

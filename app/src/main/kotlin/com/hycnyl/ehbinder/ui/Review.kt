@@ -135,7 +135,7 @@ fun Review(m: BinderModel,task: ArchiveTask,close: () -> Unit) {
                     Text(t("确认后使用 $chosen","Confirm to use $chosen"),style=MaterialTheme.typography.labelLarge)
                 }
                 if (plan.extras.isNotEmpty()) Text(plan.extras.take(4).joinToString(),maxLines=3,overflow=TextOverflow.Ellipsis)
-                if (plan.retain && !task.imported) Text(t("处理后将保留原包。","The downloaded source will be retained."))
+                if (plan.retain) Text(t("处理后将保留暂存原包。","The staged source will be retained."))
                 OutlinedTextField(title,{title=it},Modifier.fillMaxWidth(), label={ Text(t("书名","Book title")) })
                 if (Issue.GAPS in plan.issues || Issue.COUNT in plan.issues || Issue.DUPLICATE_NUMBER in plan.issues) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
