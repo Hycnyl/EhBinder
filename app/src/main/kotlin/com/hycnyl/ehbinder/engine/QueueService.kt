@@ -38,6 +38,7 @@ class QueueService : Service() {
     private val jobs = mutableMapOf<Lane,Job>()
     private var lastStart = 0
     private var lastUpdate = 0L
+    private var lastPhase: Problem? = null
     private var pumping = false
 
     companion object {
@@ -91,7 +92,8 @@ class QueueService : Service() {
             app.store.dao.observe().collect { rows ->
                 val now = SystemClock.elapsedRealtime()
                 val current = rows.firstOrNull { it.lane != Lane.IDLE }
-                if (current != null && now - lastUpdate >= 600) {
+                if (current != null && (now - lastUpdate >= 600 || current.problem != lastPhase)) {
+                    lastPhase = current.problem
                     lastUpdate = now
                     nm.notify(ID,notification(current))
                 }

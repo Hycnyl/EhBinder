@@ -30,7 +30,8 @@ class ScenarioApp : BinderApp() {
                 "/archiver.php" -> if (request.method == HttpMethod.Post) {
                     check(submissions.incrementAndGet() == 1)
                     respond("""<div id="continue"><a href="https://fixture.invalid/book.zip">Ready</a></div>""")
-                } else respond(asset("archives.html").decodeToString())
+                } else respond(asset("archives.html").decodeToString().replace("</body>",
+                    """<p><a href="#" onclick="return do_hathdl('org')">Original</a></p><p>15.2 MB</p><p>1,200 GP</p></body>"""))
                 "/book.zip" -> {
                     check(downloads.incrementAndGet() == 1)
                     check(request.headers[HttpHeaders.Cookie] == null)
@@ -39,7 +40,7 @@ class ScenarioApp : BinderApp() {
                     respond(data, headers=headersOf(HttpHeaders.ContentLength,data.size.toString()))
                 }
                 "/exchange.php" -> respond("Available: 10,500 GP Available: 89 Credits")
-                "/home.php" -> respond("""<div class="homebox"><strong>42</strong><strong>1200</strong><strong>5</strong></div>""")
+                "/home.php" -> respond("""<div class="homebox"><strong>746</strong><strong>1200</strong><strong>5</strong></div>""")
                 else -> respond("",HttpStatusCode.NotFound)
             }
         })

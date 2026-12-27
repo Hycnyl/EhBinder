@@ -90,14 +90,18 @@ class TransferTest {
             Assert.assertFalse(File(temp.root,"source.zip").exists())
         }
     }
-    @Test fun tinyUntaggedPrefixIsComparedEvenIfRangeIsIgnored() {
+    @Test fun untaggedPrefixNeedsMatchingPartialContent() {
         part.writeBytes(archive.copyOfRange(0,40))
         val fresh = request.copy(etag = null)
-        rejected(MockEngine { respond(archive.clone().also { it[30]++ }) },r=fresh)
+        rejected(MockEngine { respond(archive) },r=fresh)
+        rejected(MockEngine {
+            respond(archive.clone().also { it[30]++ },HttpStatusCode.PartialContent,
+                headersOf("Content-Range","bytes 0-${total-1}/$total"))
+        },r=fresh)
         val file = receive(MockEngine { r ->
             Assert.assertNull(r.headers["If-Range"])
             Assert.assertEquals("bytes=0-",r.headers["Range"])
-            respond(archive)
+            respond(archive,HttpStatusCode.PartialContent,headersOf("Content-Range","bytes 0-${total-1}/$total"))
         },fresh)
         Assert.assertArrayEquals(archive,file.readBytes())
     }
@@ -144,6 +148,9 @@ class TransferTest {
             },why)
             Assert.assertEquals(1,calls)
         }
+        var busy = 0
+        rejected(MockEngine { ++busy; respond("",HttpStatusCode.ServiceUnavailable) },Problem.COOLDOWN)
+        Assert.assertEquals(1,busy)
         var attempts = 0
         rejected(MockEngine { ++attempts; respond("",HttpStatusCode.BadGateway) },Problem.NETWORK)
         Assert.assertEquals(6,attempts)
@@ -197,7 +204,7 @@ class TransferTest {
                     "Content-Length" to listOf(total.toString()),"ETag" to listOf(tag)))
             } else {
                 Assert.assertEquals("bytes=90-",r.headers["Range"])
-                respond("",HttpStatusCode.ServiceUnavailable)
+                respond("",HttpStatusCode.BadGateway)
             }
         }).use { http ->
             val error = runCatching {
@@ -211,6 +218,17 @@ class TransferTest {
         Assert.assertEquals(5,retries.size)
         Assert.assertTrue(retries.all { it.bytes == 90L && it.speed == 0L && it.total == total })
         Assert.assertArrayEquals(archive.copyOf(90),part.readBytes())
+    }
+
+    @Test fun ordinaryFailuresNeverOfferToClearProgress() {
+        val row = ArchiveTask(key="test",order=Order.GRANTED,transfer=Transfer.FAILED,
+            bytes=2000000L,encryptedLink="sealed")
+        for (why in listOf(Problem.NETWORK,Problem.COOLDOWN,Problem.NO_SPACE,Problem.AUTH,Problem.EXPIRED)) {
+            Assert.assertFalse(row.copy(problem=why).canRestartDownload)
+        }
+        Assert.assertTrue(row.copy(problem=Problem.RANGE).canRestartDownload)
+        Assert.assertTrue(row.copy(problem=Problem.INVALID_ZIP).canRestartDownload)
+        Assert.assertFalse(row.copy(problem=Problem.RANGE,lane=Lane.DOWNLOAD).canRestartDownload)
     }
 
     @Test fun completeZipRecoveredWithoutGet() {

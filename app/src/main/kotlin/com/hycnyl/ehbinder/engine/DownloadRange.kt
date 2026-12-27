@@ -31,14 +31,11 @@ internal class DownloadRange(val saved: Long, private val expected: Long, tag: S
         guard(headers[HttpHeaders.ContentEncoding].let { it == null || it.equals("identity", true) }, problem)
         guard(headers[HttpHeaders.ContentType]?.startsWith("multipart/", true) != true, problem)
         if (status == 200) {
-            // A server ignoring Range must never silently re-download a large prefix.
-            // A small prefix requested from zero can be checked in its entirety.
-            guard(start == 0L && headers[HttpHeaders.ContentRange] == null, problem)
+            // A full response is only valid for a fresh file. Never silently
+            // spend the user's data budget downloading an existing prefix again.
+            guard(saved == 0L && headers[HttpHeaders.ContentRange] == null, problem)
             guard(length == null || length <= MAX_FILE, Problem.LIMIT)
-            if (saved > 0 && length != null) {
-                guard(length > saved && (expected < 0 || length == expected), problem)
-            }
-            val total = length ?: if (saved > 0) expected else -1L
+            val total = length ?: -1L
             return Segment(total, total, tag)
         }
         guard(status == 206 && saved > 0, problem)

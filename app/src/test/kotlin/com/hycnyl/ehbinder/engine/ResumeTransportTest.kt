@@ -9,6 +9,8 @@ import io.ktor.http.*
 import java.io.*
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.*
 import kotlin.random.Random
 import kotlinx.coroutines.*
@@ -37,6 +39,52 @@ class ResumeTransportTest {
             }
         }
         return file
+    }
+
+    @Test fun cancellingWhileTheSocketIsStalledFlushesWithoutWaitingForReadTimeout() = runBlocking {
+        val file = createZip(1)
+        val folder = temp.newFolder()
+        val part = File(folder,"source.zip.part")
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1",0),0)
+        val release = CountDownLatch(1)
+        val initial = file.inputStream().use { it.readNBytes(96*1024) }
+        server.createContext("/") { exchange ->
+            exchange.use {
+                it.responseHeaders.add("Content-Type","application/zip")
+                it.sendResponseHeaders(200,file.length())
+                it.responseBody.write(initial)
+                it.responseBody.flush()
+                release.await(15,TimeUnit.SECONDS)
+            }
+        }
+        server.start()
+        try {
+            networkClient().use { http ->
+                http.plugin(HttpSend).intercept { request ->
+                    check(request.url.host == "fixture.invalid")
+                    request.url.takeFrom("http://127.0.0.1:${server.address.port}/stalled")
+                    execute(request)
+                }
+                val worker = launch {
+                    TransferEngine(http) { error("Pause must not retry") }
+                        .download(SourceRequest("https://fixture.invalid/test.zip",null,-1),folder) {}
+                }
+                try {
+                    withTimeout(8_000) {
+                        while (part.length() != initial.size.toLong()) delay(10)
+                        worker.cancelAndJoin()
+                    }
+                    assertTrue(worker.isCancelled)
+                    assertArrayEquals(initial,part.readBytes())
+                    assertFalse(File(folder,"source.zip").exists())
+                } finally {
+                    release.countDown()
+                }
+            }
+        } finally {
+            release.countDown()
+            server.stop(0)
+        }
     }
 
     @Test fun realSocketFailureWithoutStrongValidatorResumesWithBoundedOverlap() = runBlocking {

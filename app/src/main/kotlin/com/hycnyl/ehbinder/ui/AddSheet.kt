@@ -150,6 +150,7 @@ fun AddSheet(m: BinderModel, prefs: PreferencesState,
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (p == null) t("添加画廊","Add gallery") else t("确认归档","Review archive"),
                     Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (p != null) Tool(Icons.Rounded.Refresh,t("刷新报价","Refresh prices"),enabled = !m.querying) { m.query(p.ref) }
                 Tool(Icons.Rounded.Close,t("关闭","Close"),click = m::closeQuery)
             }
             existing.forEach { row ->
@@ -226,7 +227,6 @@ fun AddSheet(m: BinderModel, prefs: PreferencesState,
                                 (option?.let { "  ·  " + fee(it) } ?: ""))
                         }
                     }
-                    TextButton({ m.query(p.ref) }) { Text(t("刷新报价","Refresh prices")) }
                 }
             }
         }

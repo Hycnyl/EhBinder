@@ -51,6 +51,8 @@ data class ArchiveTask(
     val needsAttention get() = order in setOf(Order.UNKNOWN, Order.REVIEW) ||
         work in setOf(Work.REVIEW,Work.FAILED,Work.CLEANUP) || transfer == Transfer.FAILED ||
         (metadata == Metadata.FAILED && !allowPartial && !finished)
+    val canRestartDownload get() = lane == Lane.IDLE && order == Order.GRANTED && transfer == Transfer.FAILED &&
+        encryptedLink != null && bytes > 0 && !imported && !remote && problem in setOf(Problem.RANGE, Problem.INVALID_ZIP)
     val safeToRemove get() = lane == Lane.IDLE && order !in setOf(Order.SUBMITTING,Order.UNKNOWN,Order.PREPARING, Order.VERIFY)
     val active get() = lane != Lane.IDLE || (!paused && !cancelled && (transfer == Transfer.QUEUED ||
         order in setOf(Order.CONFIRMED,Order.VERIFY,Order.PREPARING) || work in setOf(Work.QUEUED,Work.CLEANING) || metadata == Metadata.FETCH))

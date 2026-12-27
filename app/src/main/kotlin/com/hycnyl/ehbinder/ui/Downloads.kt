@@ -106,8 +106,7 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
             else if (task.paused && idle) add(Action.RESUME)
             else if (task.active) { add(Action.PAUSE); if (idle) add(Action.FIRST) }
             else if (task.work == Work.FAILED || task.transfer == Transfer.FAILED) add(Action.RETRY)
-            if (idle && task.transfer == Transfer.FAILED && task.order == Order.GRANTED &&
-                task.encryptedLink != null && task.bytes > 0 && !task.imported && !task.remote) add(Action.RESTART)
+            if (task.canRestartDownload) add(Action.RESTART)
             if (idle && task.ready && task.work == Work.NONE && !task.imported && !task.paused) {
                 if (task.metadata == Metadata.READY) add(Action.PROCESS)
                 else { add(Action.META); add(Action.PARTIAL) }
@@ -145,7 +144,8 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
                     }
                 }
             }
-            val retained = !task.ready && !task.imported && task.bytes > 0 && !task.remote
+            val retained = !task.finished && !task.ready && task.transfer != Transfer.REMOVED &&
+                !task.imported && !task.remote && task.bytes > 0
             if (task.transfer in listOf(Transfer.RUNNING,Transfer.QUEUED,Transfer.FAILED) || task.ready || retained) {
                 val text = bytes(task.bytes) + (if (task.total>0 && !task.ready) " / "+ bytes(task.total) else "") +
                     (if (task.transfer==Transfer.RUNNING && task.problem==Problem.NONE) "  ·  " + bytes(task.speed) + "/s" else "")

@@ -1,6 +1,18 @@
 package com.hycnyl.ehbinder
 
 import android.content.Intent
+import android.content.res.Configuration
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.ViewModelProvider
+import java.util.Locale
+import com.hycnyl.ehbinder.site.*
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import android.net.Uri
 import android.graphics.Bitmap
 import java.io.File
@@ -37,6 +49,55 @@ class ShareFlowTest {
             check(shot.compress(Bitmap.CompressFormat.PNG,100,it))
         }
         shot.recycle()
+    }
+
+    @Test fun chineseDarkSheetAndLargeTextPreservePricesAndSelection() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ScenarioApp
+        val initial = runBlocking { app.settings.flow.first() }
+        val submitted = app.submissions.get()
+        val ref = GalleryRef(Site.E,23002,"9876543210")
+        val (options,funds) = runBlocking { app.site.quotes(ref) }
+        val scale = mutableFloatStateOf(1f)
+        try {
+            runBlocking { app.settings.change { copy(theme="dark",dynamic=false) } }
+            ActivityScenario.launch<MainActivity>(Intent(app,MainActivity::class.java)).use { activity ->
+                activity.onActivity { a ->
+                    val model = ViewModelProvider(a)[BinderModel::class.java]
+                    val zh = Configuration(a.resources.configuration).apply { setLocale(Locale.SIMPLIFIED_CHINESE) }
+                    a.setContent {
+                        val density = Density(LocalDensity.current.density,scale.floatValue)
+                        CompositionLocalProvider(LocalConfiguration provides zh, LocalDensity provides density) {
+                            MainScreen(model)
+                        }
+                    }
+                }
+                awaitText("图片配额").assertExists()
+                awaitText("746").assertExists()
+                capture("account-zh")
+                activity.onActivity { a ->
+                    val model = ViewModelProvider(a)[BinderModel::class.java]
+                    model.edit = ref.url
+                    model.preview = Preview(ref,app.site.account(),options,
+                        buildJsonObject { put("title","画廊示例") }, funds)
+                }
+                awaitText("确认下载").assertTextContains("1,200 GP",substring=true)
+                val remote = compose.onNodeWithTag("option-hath-1280")
+                val other = compose.onNodeWithTag("option-hath-org")
+                assertEquals(remote.fetchSemanticsNode().positionInRoot.y,other.fetchSemanticsNode().positionInRoot.y,1f)
+                capture("archive-options-zh")
+                compose.runOnIdle { scale.floatValue = 1.75f }
+                val original = compose.onNodeWithTag("option-org").assertIsSelected()
+                val resampled = compose.onNodeWithTag("option-res")
+                assertTrue(resampled.fetchSemanticsNode().positionInRoot.y > original.fetchSemanticsNode().positionInRoot.y)
+                original.performScrollTo().assertTextContains("1,200 GP",substring=true)
+                capture("large-text")
+                resampled.performScrollTo().performClick()
+                awaitText("确认下载").assertTextContains("免费",substring=true)
+                assertEquals(submitted,app.submissions.get())
+            }
+        } finally {
+            runBlocking { app.settings.change { initial } }
+        }
     }
 
     @Test fun runningShareRequiresOneConfirmationThenArchivesThroughService() {
@@ -86,6 +147,9 @@ class ShareFlowTest {
             awaitText("Image quota").assertExists()
             awaitText("10,500").assertExists()
             awaitText("89").assertExists()
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText("Added to the queue").fetchSemanticsNodes().isEmpty()
+            }
             capture("account")
             activity.onActivity { it.startActivity(share()) }
             awaitText("View existing edition").performScrollTo().performClick()

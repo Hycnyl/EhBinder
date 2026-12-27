@@ -255,8 +255,7 @@ class Coordinator(
     }
 
     suspend fun restartDownload(id: String) = store.edit(id) {
-        check(it.lane == Lane.IDLE && it.order == Order.GRANTED && it.transfer == Transfer.FAILED &&
-            it.encryptedLink != null && it.account == site.account() && !it.remote && !it.imported)
+        check(it.canRestartDownload && it.account != null && it.account == site.account())
         val part = File(folder(id), "source.zip.part")
         // The destructive action requires a separate confirmation in TaskCard.
         guard(!source(id).exists() && part.isFile && part.delete(), Problem.STORAGE)

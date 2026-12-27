@@ -41,7 +41,7 @@ fun problemLabel(p: Problem): String = when (p) {
     Problem.RECONNECTING -> t("连接中断，正在自动重试…","Connection lost. Retrying automatically…")
     Problem.CHECKING -> t("正在校验 ZIP…","Verifying ZIP…")
     Problem.RANGE -> t("服务器未提供匹配的续传内容，已保留进度。可换回原网络重试，或确认从头下载。","No matching range from the server. Progress saved. Retry on the previous network or start over.")
-    Problem.COOLDOWN -> t("服务器要求稍后重试，已停止自动重连。","The server asked to wait. Retry later.")
+    Problem.COOLDOWN -> t("站点繁忙或已限流，自动重连已停止。请稍后重试。","Server busy or rate limited. Automatic retries stopped. Try again later.")
     Problem.AUTH -> t("请登录原账户，或重新核对申请账户。","Sign in to the original account or review the order.")
     Problem.FUNDS -> t("站点提示余额不足。","The site reported insufficient funds.")
     Problem.PRICE -> t("版本、费用或账户有变化，请重新查价确认。","Version, cost or account changed. Review the new price.")

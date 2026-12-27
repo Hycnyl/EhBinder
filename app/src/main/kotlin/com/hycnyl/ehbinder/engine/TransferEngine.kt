@@ -122,12 +122,13 @@ class TransferEngine(
                         }
                         401,403,404,410 -> throw Halt(Problem.EXPIRED)
                         416 -> throw Halt(Problem.RANGE)
-                        408,500,502,503,504 -> {
+                        408,500,502,504 -> {
                             // Leave server-directed cooldowns to the user.
                             if (headers[HttpHeaders.RetryAfter] != null) throw Halt(Problem.COOLDOWN)
                             throw IOException()
                         }
-                        429 -> throw Halt(Problem.COOLDOWN)
+                        // Archive 503s may indicate exhausted download attempts.
+                        429,503 -> throw Halt(Problem.COOLDOWN)
                         200,206 -> Unit
                         else -> throw Halt(Problem.NETWORK)
                     }
