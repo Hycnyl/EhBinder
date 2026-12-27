@@ -1,0 +1,7 @@
+<resources>
+    <string name="queue_channel">Downloads and processing</string>
+    <string name="queue_start">Starting queue…</string>
+    <string name="queue_pages">Archiving page %1$d of %2$d</string>
+    <string name="queue_work">Checking the archive…</string>
+    <string name="queue_query">Checking the site…</string>
+</resources>

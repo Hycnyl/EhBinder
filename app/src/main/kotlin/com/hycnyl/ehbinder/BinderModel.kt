@@ -3,11 +3,14 @@ package com.hycnyl.ehbinder
 import androidx.compose.runtime.*
 import androidx.lifecycle.*
 import com.hycnyl.ehbinder.data.*
+import com.hycnyl.ehbinder.engine.*
+import android.net.Uri
 import com.hycnyl.ehbinder.site.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-enum class Notice { INVALID, QUERY, AUTH, SAVED, SIGNED_OUT, BUSY }
+enum class Action { PAUSE, CANCEL, RESUME, RETRY, FIRST, HIDE, DELETE, META, PROCESS, PARTIAL, REPRICE }
+enum class Notice { INVALID, QUERY, AUTH, SAVED, SIGNED_OUT, BUSY, EXISTS, FAILED, QUEUED, EXPORTED, STOPPED, TARGET }
 class BinderModel(application: android.app.Application) : AndroidViewModel(application) {
     val app = application as BinderApp
     val prefs = app.settings.flow.stateIn(viewModelScope, SharingStarted.Eagerly, PreferencesState())
@@ -23,11 +26,79 @@ class BinderModel(application: android.app.Application) : AndroidViewModel(appli
     var signingIn by mutableStateOf(false)
     var accountError by mutableStateOf(false)
     var refreshing by mutableStateOf(false)
+    val tasks = app.store.dao.observe().stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    private var reapprove: String? = null
+    private var adding = false
+    var focused by mutableStateOf<String?>(null)
+    val queue get() = app.coordinator
     var tab by mutableIntStateOf(0)
     private var queryJob: Job? = null
     private var profileJob: Job? = null
 
-    init { if (account.id != null) refresh() }
+    init {
+        if (account.id != null) refresh()
+        runAction(wake = true) { queue.recover() }
+    }
+    fun runAction(wake: Boolean = false, message: Notice? = null, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            val result = attempt { withContext(Dispatchers.IO) {
+                queue.recover()
+                block()
+                wake && app.store.dao.all().any { !it.hidden && it.active }
+            } }
+            if (result.isFailure) notices.tryEmit(Notice.FAILED)
+            else {
+                if (message != null) notices.tryEmit(message)
+                if (result.getOrDefault(false)) startQueue()
+            }
+        }
+    }
+    fun startQueue() {
+        if (runCatching { QueueService.start(app) }.isFailure) notices.tryEmit(Notice.STOPPED)
+    }
+    fun approve(p: Preview, option: ArchiveOption, auto: Boolean) {
+        if (adding || preview != p) return
+        adding = true
+        val approved = reapprove
+        closeQuery()
+        viewModelScope.launch {
+            try {
+                val added = withContext(Dispatchers.IO) { queue.recover(); queue.add(p,option,auto,approved) }
+                tab = if (added.task.imported) 1 else 0
+                focused = added.task.id
+                if (added.existing) notices.tryEmit(Notice.EXISTS)
+                else { notices.tryEmit(Notice.QUEUED); startQueue() }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { notices.tryEmit(Notice.FAILED) }
+            finally { adding = false }
+        }
+    }
+    fun reprice(task: ArchiveTask) {
+        reapprove = task.id
+        task.ref?.let(::query)
+    }
+    fun export(id: String, uri: Uri) = runAction(message = Notice.EXPORTED) { queue.export(id,uri) }
+    fun action(t: ArchiveTask, op: Action) {
+        if (op == Action.REPRICE) { reprice(t); return }
+        runAction(wake = op !in setOf(Action.CANCEL, Action.PAUSE, Action.HIDE, Action.DELETE)) {
+            when (op) {
+                Action.PAUSE -> queue.pause(t.id)
+                Action.CANCEL -> queue.pause(t.id,true)
+                Action.RESUME -> queue.resume(t.id)
+                Action.RETRY -> queue.retry(t.id)
+                Action.FIRST -> queue.prioritize(t.id)
+                Action.HIDE -> queue.hide(t.id)
+                Action.DELETE -> queue.deleteSource(t.id)
+                Action.META -> app.store.edit(t.id) { it.copy(metadata = Metadata.FETCH) }
+                Action.PROCESS, Action.PARTIAL -> {
+                    app.store.edit(t.id) { it.copy(work = Work.QUEUED,auto = true,paused = false,cancelled = false,
+                        allowPartial = it.allowPartial || op == Action.PARTIAL,problem = Problem.NONE) }
+                    withContext(Dispatchers.Main) { tab = 1 }
+                }
+                else -> Unit
+            }
+        }
+    }
     fun save(block: PreferencesState.() -> PreferencesState) {
         viewModelScope.launch { app.settings.change(block) }
     }
@@ -81,6 +152,7 @@ class BinderModel(application: android.app.Application) : AndroidViewModel(appli
     }
     fun closeQuery() {
         queryJob?.cancel()
+        reapprove = null
         edit = null
         preview = null
         queryError = false

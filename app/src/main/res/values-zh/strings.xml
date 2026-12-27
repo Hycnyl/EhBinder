@@ -1,0 +1,7 @@
+<resources>
+    <string name="queue_channel">下载与处理</string>
+    <string name="queue_start">正在启动队列…</string>
+    <string name="queue_pages">正在归档第 %1$d 页，共 %2$d 页</string>
+    <string name="queue_work">正在校验归档…</string>
+    <string name="queue_query">正在核对站点信息…</string>
+</resources>

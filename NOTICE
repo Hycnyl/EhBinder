@@ -27,3 +27,10 @@ https://github.com/Hycnyl/EhViewer-Revived/tree/d47ea5ba9b3d6ee405cefca2571edb40
   archive quotes and app-specific Material 3 color schemes.
 
 Apache-2.0 terms are in LICENSE-APACHE. GPL terms are in LICENSE.
+
+- AppUpdater, SpeedTracker and DownloadService → engine/TransferEngine and
+  QueueService. Replaced updater extraction and per-page scheduling with a single
+  ZIP stream, strong validators and a separate foreground processing queue.
+- Spider/CachedPageFiles.kt, LocalPageCopy.kt and SpiderDen → engine/Files and
+  archive. Preserve Copyright 2026 Hycnyl, GPL-3.0-or-later. Rework the integrity
+  and staged-publication checks for complete archives and document providers.

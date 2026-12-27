@@ -43,6 +43,14 @@ class MainActivity : AppCompatActivity() {
 @Composable
 fun MainScreen(m: BinderModel) {
     val prefs by m.prefs.collectAsStateWithLifecycle()
+    val rows by m.tasks.collectAsStateWithLifecycle()
+    val permission = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    fun notifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(m.app,android.Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
     BinderTheme(prefs) {
         val web = m.web
         if (web != null) { SiteWeb(m, web); return@BinderTheme }
@@ -51,6 +59,11 @@ fun MainScreen(m: BinderModel) {
         val snackbar = remember { SnackbarHostState() }
         val messages = mapOf(Notice.INVALID to t("无效的画廊链接","Invalid gallery link"),
             Notice.AUTH to t("登录失败，请检查登录信息","Sign-in failed. Check your details."),
+            Notice.EXPORTED to t("原包已导出并通过校验","Exported and verified"),
+            Notice.FAILED to t("操作未完成，请检查文件和授权后重试","Could not complete the action. Check files and permissions."),
+            Notice.QUEUED to t("已加入队列","Added to the queue"),
+            Notice.STOPPED to t("请回到应用内继续任务","Open the app to resume"),
+            Notice.EXISTS to t("任务或成品已存在，未重复申请","Existing task or book found. No new order placed."),
             Notice.SIGNED_OUT to t("已退出登录","Signed out"))
         LaunchedEffect(messages) { m.notices.collect { messages[it]?.let { text -> snackbar.showSnackbar(text) } } }
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
@@ -61,18 +74,19 @@ fun MainScreen(m: BinderModel) {
             }
         }) { pad ->
             Column(Modifier.fillMaxSize().padding(pad)) {
-                Header(tabs[m.tab])
-                AccountRow(m)
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    BookArt()
-                    Spacer(Modifier.height(20.dp))
-                    Text(t("从画廊开始","Start with a gallery"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(16.dp))
-                    Button({ m.edit = "" }) { Icon(Icons.Rounded.Add, null); Text(t("添加画廊","Add gallery")) }
+                when (m.tab) {
+                    0 -> Downloads(m,rows)
+                    1 -> {
+                        Header(t("批量处理","Batch processing"))
+                        androidx.compose.foundation.lazy.LazyColumn {
+                            val batch = rows.filter { it.ready || it.imported }
+                            items(batch.size) { TaskCard(m,batch[it]) }
+                        }
+                    }
+                    else -> { Header(tabs[m.tab]); AccountRow(m) }
                 }
             }
         }
-        if (m.login) AccountSheet(m) else if (m.edit != null) AddSheet(m,prefs)
+        if (m.login) AccountSheet(m) else if (m.edit != null) AddSheet(m,prefs) { p,option,auto -> notifications(); m.approve(p,option,auto) }
     }
 }
