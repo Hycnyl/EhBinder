@@ -59,6 +59,7 @@ fun MainScreen(m: BinderModel) {
         val snackbar = remember { SnackbarHostState() }
         val messages = mapOf(Notice.INVALID to t("无效的画廊链接","Invalid gallery link"),
             Notice.AUTH to t("登录失败，请检查登录信息","Sign-in failed. Check your details."),
+            Notice.SAVED to t("已保存书库目录","Library folder saved"),
             Notice.EXPORTED to t("原包已导出并通过校验","Exported and verified"),
             Notice.FAILED to t("操作未完成，请检查文件和授权后重试","Could not complete the action. Check files and permissions."),
             Notice.QUEUED to t("已加入队列","Added to the queue"),
@@ -76,13 +77,7 @@ fun MainScreen(m: BinderModel) {
             Column(Modifier.fillMaxSize().padding(pad)) {
                 when (m.tab) {
                     0 -> Downloads(m,rows)
-                    1 -> {
-                        Header(t("批量处理","Batch processing"))
-                        androidx.compose.foundation.lazy.LazyColumn {
-                            val batch = rows.filter { it.ready || it.imported }
-                            items(batch.size) { TaskCard(m,batch[it]) }
-                        }
-                    }
+                    1 -> Batch(m,prefs,rows,::notifications)
                     else -> { Header(tabs[m.tab]); AccountRow(m) }
                 }
             }

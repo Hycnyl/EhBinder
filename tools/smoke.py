@@ -1,6 +1,8 @@
 """Offline install/share checks. Run only on a disposable Android emulator."""
 import argparse
 import hashlib
+import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import subprocess
 import time
@@ -16,10 +18,18 @@ def screen(out, name, needle):
         (out / (name+".xml")).write_bytes(xml)
         if needle.encode() in xml:
             (out / (name+".png")).write_bytes(adb("exec-out", "screencap", "-p"))
-            return
+            return ET.fromstring(xml)
         time.sleep(1)
     (out / (name+".png")).write_bytes(adb("exec-out", "screencap", "-p"))
     raise RuntimeError("Screen not found: "+name)
+
+def tap(root, label):
+    for n in root.iter():
+        if label in (n.get('text'), n.get('content-desc')):
+            x, y, w, h = map(int, re.findall(r'\d+', n.attrib['bounds']))
+            adb("shell", "input", "tap", str((x+w)//2), str((y+h)//2))
+            return
+    raise RuntimeError("Button not found: " + label)
 
 def install(apk, package):
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()
@@ -45,7 +55,11 @@ def main():
     try:
         install(args.apk,app)
         adb("shell","am","start","-W","-n",app+"/com.hycnyl.ehbinder.MainActivity")
-        screen(output,"downloads","Add gallery")
+        downloads = screen(output,"downloads","Add gallery")
+        tap(downloads,"Batch")
+        batch = screen(output,"batch","Choose files")
+        tap(batch,"Downloads")
+        screen(output,"back","Add gallery")
         if args.upgrade:
             install(args.upgrade,app)
             adb("shell","am","start","-W","-n",app+"/com.hycnyl.ehbinder.MainActivity")

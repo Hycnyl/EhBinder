@@ -81,6 +81,7 @@ interface TaskDao {
     @Upsert suspend fun save(item: GallerySnapshot)
     @Upsert suspend fun save(item: ArchiveArtifact)
     @Query("SELECT * FROM snapshots WHERE taskId=:id") suspend fun snapshot(id: String): GallerySnapshot?
+    @Query("DELETE FROM artifacts WHERE taskId=:id AND verifiedAt IS NULL") suspend fun forgetPlan(id: String)
     @Query("SELECT * FROM artifacts WHERE taskId=:id") suspend fun artifact(id: String): ArchiveArtifact?
     @Query("SELECT * FROM artifacts WHERE tree=:tree AND gid=:gid AND verifiedAt IS NOT NULL")
     suspend fun books(tree: String, gid: Long): List<ArchiveArtifact>

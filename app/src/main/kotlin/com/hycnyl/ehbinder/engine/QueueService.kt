@@ -103,7 +103,7 @@ class QueueService : Service() {
                     withContext(Dispatchers.IO) { app.coordinator.recover() }
                     for (signal in kick) {
                         val observed = lastStart
-                        for (lane in listOf(Lane.DOWNLOAD)) {
+                        for (lane in listOf(Lane.DOWNLOAD,Lane.PROCESS)) {
                             if (jobs[lane]?.isCompleted == false) continue
                             val task = app.store.claim(lane) ?: continue
                             val worker = scope.launch(Dispatchers.IO) { app.coordinator.execute(task) }

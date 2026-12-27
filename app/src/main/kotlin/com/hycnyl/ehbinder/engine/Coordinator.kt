@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import androidx.room.withTransaction
 import com.hycnyl.ehbinder.data.*
+import com.hycnyl.ehbinder.archive.*
 import com.hycnyl.ehbinder.site.*
 import java.io.*
 import java.util.concurrent.ConcurrentHashMap
@@ -21,6 +22,9 @@ class Coordinator(
     private val headers: (String) -> Map<String,String>,
 ) {
     private val dao = store.dao
+    val processor = Processor(store,File(context.filesDir,"plans"),::folder,
+        { uri -> context.contentResolver.openInputStream(Uri.parse(uri)) ?: throw Halt(Problem.SOURCE) },
+        { tree -> SafLibrary(context.contentResolver,tree) })
     private val orders = Orders(site, vault, store::edit)
     private val running = ConcurrentHashMap<String,Job>()
     private val initLock = Mutex()
@@ -96,7 +100,9 @@ class Coordinator(
         try {
             val current = checkNotNull(dao.find(id))
             if (current.paused || current.cancelled) return
-            if (current.metadata == Metadata.FETCH) {
+            if (current.lane == Lane.PROCESS) {
+                processor.run(current,settings.flow.first())
+            } else if (current.metadata == Metadata.FETCH) {
                 fetchMetadata(current)
             } else {
                 if (!current.remote && settings.flow.first().unmetered && metered()) {
@@ -165,12 +171,22 @@ class Coordinator(
     private suspend fun fetchMetadata(task: ArchiveTask) {
         val ref = checkNotNull(task.ref)
         val raw = site.metadata(listOf(ref))[ref] ?: throw Halt(Problem.METADATA)
+        if (task.imported) processor.invalidate(task.id)
         store.record(task.id,ref,raw,"gdata",settings.flow.first().japanese)
         store.edit(task.id) {
             it.copy(problem = if (it.metadata == Metadata.READY) Problem.NONE else Problem.METADATA,
-                work = if (it.ready && it.auto && !it.finished && it.metadata == Metadata.READY) Work.QUEUED else it.work)
+                work = if ((it.imported || it.ready && it.auto) && !it.finished && it.metadata == Metadata.READY) Work.QUEUED else it.work)
         }
     }
+    suspend fun attach(id: String, ref: GalleryRef) = store.edit(id) {
+        check(it.imported && !it.finished && it.lane==Lane.IDLE)
+        it.copy(site = ref.site.name,gid=ref.gid,token=ref.token,metadata=Metadata.FETCH,paused=false,cancelled=false,problem=Problem.NONE)
+    }
+    suspend fun startWork(id: String) = store.edit(id) {
+        check(!it.finished && it.lane==Lane.IDLE && (it.imported || it.ready))
+        it.copy(work=Work.QUEUED,auto=true,paused=false,cancelled=false,problem=Problem.NONE)
+    }
+
     suspend fun pause(id: String, cancel: Boolean = false) {
         store.edit(id) { it.copy(paused = true,cancelled = cancel,speed = 0) }
         running[id]?.cancelAndJoin()

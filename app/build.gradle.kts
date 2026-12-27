@@ -25,6 +25,7 @@ val hostParser = tasks.register<Exec>("hostParser") {
 }
 tasks.withType<Test>().configureEach {
     dependsOn(hostParser)
+    if (name == "testDebugUnitTest") outputs.dir(layout.buildDirectory.dir("reader-sample"))
     systemProperty("ehbinder.parser", file("../native/target/debug/" + System.mapLibraryName("ehbinder")).absolutePath)
     testLogging { events("failed", "skipped", "passed") }
 }
@@ -101,6 +102,7 @@ dependencies {
     ksp("androidx.room:room-compiler:${libs.versions.room.get()}")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:${libs.versions.coroutines.get()}")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}")
+    implementation("io.github.pdvrieze.xmlutil:serialization:0.91.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-cbor:${libs.versions.serialization.get()}")
     implementation("io.ktor:ktor-client-core:${libs.versions.ktor.get()}")
     implementation("io.ktor:ktor-client-okhttp:${libs.versions.ktor.get()}")

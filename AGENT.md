@@ -20,3 +20,4 @@ EhBinder 是独立的 Android 下载与归档应用。以 Kotlin、Material 3 Ex
 
 - 阶段 1 已接通原生解析、账户与分享预览。两项 Rust 和四项 JVM 测试通过。开始 Android 13 离线安装和分享自检。
 - [第一阶段提交](https://github.com/Hycnyl/EhBinder/commit/05b7a0b)的 [Android 13 模拟器安装和在运行应用分享](https://github.com/Hycnyl/EhBinder/actions/runs/52106804126)通过。Room v1 与单流下载已接通，申请和传输的 14 项 JVM 回归通过。下一步验证离线处理和成品发布恢复。
+- [仅下载模拟器验证](https://github.com/Hycnyl/EhBinder/actions/runs/52108002612)通过。离线整理、校对、目标存储恢复与元数据已接通，28 项 JVM 测试通过。三页样本通过 ComicInfo 2.1 草案 XSD 与独立 ZIP 读取验证。下一步进行队列联动与阅读器回归。
