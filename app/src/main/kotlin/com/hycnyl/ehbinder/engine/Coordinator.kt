@@ -35,11 +35,23 @@ class Coordinator(
         return File(context.getExternalFilesDir(null) ?: throw Halt(Problem.STORAGE),"archives/$id")
     }
     fun source(id: String) = File(folder(id),"source.zip")
+    // Disk can be ahead of the last throttled Room update when the worker
+    // was stopped or the process died. Never use the UI counter as an offset.
+    private fun ArchiveTask.reconcile(): ArchiveTask {
+        val row = afterInterruption()
+        if (imported || remote || transfer !in setOf(Transfer.QUEUED, Transfer.RUNNING, Transfer.FAILED)) return row
+        val dir = runCatching { folder(id) }.getOrNull() ?: return row
+        val part = File(dir, "source.zip.part")
+        if (!dir.isDirectory || File(dir,"source.zip").isFile) return row
+        val saved = part.length()
+        return row.copy(bytes = saved, etag = if (saved == 0L) null else row.etag)
+    }
+
     suspend fun recover() = initLock.withLock {
         if (recovered) return@withLock
         for (before in dao.all()) {
             if (before.hidden) continue
-            var task = before.afterInterruption()
+            var task = before.reconcile()
             val zip = runCatching { source(task.id) }.getOrNull()
             if (task.transfer !in setOf(Transfer.REMOVED, Transfer.COMPLETE) && !task.imported &&
                 !task.remote && zip?.isFile == true) {
@@ -154,22 +166,25 @@ class Coordinator(
                     it.order in setOf(Order.SUBMITTING,Order.PREPARING,Order.VERIFY) ->
                         it.copy(order = Order.UNKNOWN,problem = Problem.VERIFY)
                     it.order == Order.CONFIRMED -> it.copy(paused = true,problem = why)
-                    why == Problem.EXPIRED -> it.copy(transfer=Transfer.FAILED,order=Order.UNKNOWN,
-                        encryptedLink=null,problem=why)
+                    why == Problem.METERED -> it.copy(paused = true, problem = why)
+                    why == Problem.EXPIRED -> it.copy(transfer=Transfer.FAILED, order=Order.UNKNOWN, problem=why)
                     else -> it.copy(transfer = Transfer.FAILED,problem = why)
                 }
             }
         } finally {
             withContext(NonCancellable) {
                 running.remove(id)
-                store.edit(id) { it.afterInterruption() }
+                store.edit(id) { it.reconcile() }
             }
         }
     }
 
     private suspend fun download(task: ArchiveTask) {
         val id = task.id
-        val link = task.encryptedLink?.let { runCatching { vault.open(id,it) }.getOrNull() } ?: throw Halt(Problem.EXPIRED)
+        val link = task.encryptedLink?.let { runCatching { vault.open(id,it) }.getOrNull() } ?: run {
+            store.edit(id) { it.copy(encryptedLink = null) }
+            throw Halt(Problem.EXPIRED)
+        }
         if (site.account() != task.account) {
             store.edit(id) { it.copy(paused = true,problem = Problem.AUTH) }
             return
@@ -177,16 +192,18 @@ class Coordinator(
         store.edit(id) { it.copy(transfer = Transfer.RUNNING,problem = Problem.NONE) }
         val request = SourceRequest(link,task.etag,task.total) { url ->
             if (site.account() != task.account) throw Halt(Problem.AUTH)
+            if (settings.flow.first().unmetered && metered()) throw Halt(Problem.METERED)
             headers(url)
         }
         val zip = transfer.download(request,folder(id)) { progress ->
-            if (settings.flow.first().unmetered && metered()) {
-                store.edit(id) { it.copy(paused=true,problem=Problem.METERED) }
-                throw CancellationException()
+            if (settings.flow.first().unmetered && metered()) throw Halt(Problem.METERED)
+            store.edit(id) {
+                it.copy(bytes=progress.bytes,total=progress.total,speed=progress.speed,
+                    etag=progress.etag,problem=progress.phase)
             }
-            store.edit(id) { it.copy(bytes=progress.bytes,total=progress.total,speed=progress.speed,etag=progress.etag) }
         }
-        val hash = zip.digest()
+        val job = currentCoroutineContext().job
+        val hash = zip.digest { job.ensureActive() }
         store.edit(id) { it.withSource(zip.length(),hash) }
     }
 
@@ -229,6 +246,24 @@ class Coordinator(
             else -> t
         }
     }
+    // A 403 after changing networks does not necessarily mean that the
+    // encrypted URL has expired. Retrying it never authorizes a new order.
+    suspend fun retryLink(id: String) = store.edit(id) {
+        check(it.lane == Lane.IDLE && it.order == Order.UNKNOWN && it.transfer == Transfer.FAILED &&
+            it.encryptedLink != null && !it.remote && !it.imported)
+        it.copy(order=Order.GRANTED, transfer=Transfer.QUEUED, problem=Problem.NONE, paused=false, cancelled=false)
+    }
+
+    suspend fun restartDownload(id: String) = store.edit(id) {
+        check(it.lane == Lane.IDLE && it.order == Order.GRANTED && it.transfer == Transfer.FAILED &&
+            it.encryptedLink != null && it.account == site.account() && !it.remote && !it.imported)
+        val part = File(folder(id), "source.zip.part")
+        // The destructive action requires a separate confirmation in TaskCard.
+        guard(!source(id).exists() && part.isFile && part.delete(), Problem.STORAGE)
+        it.copy(transfer=Transfer.QUEUED, problem=Problem.NONE, paused=false, cancelled=false,
+            bytes=0, speed=0, total=-1, etag=null)
+    }
+
     suspend fun prioritize(id: String) = store.edit(id) { it.copy(priority = System.currentTimeMillis()) }
     suspend fun hide(id: String) = store.edit(id) {
         check(it.safeToRemove)

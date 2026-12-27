@@ -12,6 +12,9 @@ import com.hycnyl.ehbinder.site.*
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeFully
+import io.ktor.utils.io.close
 import java.io.*
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
@@ -50,6 +53,105 @@ class QueueIntegrationTest {
             ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(bytes) }
         }
         return ParcelFileDescriptor.AutoCloseInputStream(read)
+    }
+
+    @Test fun pauseRecoverChangeNetworkAndRenewLinkWithoutSecondOrder() = runBlocking(Dispatchers.IO) {
+        disposableTree()
+        val ref = GalleryRef(Site.E, 812311, "012345abcd")
+        val bytes = Samples.create(File(app.cacheDir,"large.zip"),listOf("1.jpg"),
+            listOf(kotlin.random.Random(123).nextBytes(512 * 1024))).readBytes()
+        val saved = 220_000
+        val posts = AtomicInteger()
+        val oldGets = AtomicInteger()
+        val checks = AtomicInteger()
+        val data = ByteChannel(autoFlush = true)
+        val engine = MockEngine { r ->
+            when (r.url.encodedPath) {
+                "/archiver.php" -> when {
+                    r.method == HttpMethod.Post -> {
+                        assertEquals(1, posts.incrementAndGet())
+                        respond("""<div id="continue"><a href="https://fixture.invalid/old.zip">Download</a></div>""")
+                    }
+                    posts.get() == 0 -> respond(asset("archives.html").decodeToString())
+                    else -> {
+                        checks.incrementAndGet()
+                        respond("""<div id="continue"><a href="https://fixture.invalid/renewed.zip">Download</a></div>""")
+                    }
+                }
+                "/old.zip" -> if (oldGets.incrementAndGet() == 1) {
+                    respond(data, headers=headersOf("Content-Length",bytes.size.toString()))
+                } else {
+                    assertEquals("bytes=${saved-65536}-",r.headers["Range"])
+                    respond("",HttpStatusCode.Forbidden)
+                }
+                "/renewed.zip" -> {
+                    val start = saved - 65536
+                    assertEquals("bytes=$start-",r.headers["Range"])
+                    assertNull(r.headers["If-Range"])
+                    respond(bytes.copyOfRange(start,bytes.size),HttpStatusCode.PartialContent,
+                        headersOf("Content-Range","bytes $start-${bytes.lastIndex}/${bytes.size}"))
+                }
+                else -> error("Unexpected endpoint")
+            }
+        }
+        HttpClient(engine).use { client ->
+            val site = SiteClient(client,simulated,"Test")
+            fun open(): Coordinator {
+                val db = Room.databaseBuilder(app,BinderDatabase::class.java,"partial.db").build()
+                return Coordinator(app,TaskStore(db),site,settings,TransferEngine(client),AndroidVault()) { emptyMap() }
+            }
+            var q = open()
+            val options = site.quotes(ref).first
+            val id = q.add(Preview(ref,site.account(),options,null,null),options.first(),false).task.id
+            suspend fun row() = checkNotNull(q.store.dao.find(id))
+            suspend fun step() = q.execute(checkNotNull(q.store.claim(Lane.DOWNLOAD)))
+            step()
+            val part = File(q.folder(id),"source.zip.part")
+            val worker = launch { step() }
+            withTimeout(15_000) {
+                data.writeFully(bytes,0,saved)
+                data.flush()
+                while (part.length() != saved.toLong()) delay(20)
+                // The connection is stalled. Pause must release the worker without
+                // waiting for the HTTP timeout or the producer to close.
+                q.pause(id)
+                worker.join()
+            }
+            data.close()
+            assertTrue(row().paused)
+            assertEquals(saved.toLong(),row().bytes)
+            assertEquals(Lane.IDLE,row().lane)
+            assertNull(q.store.claim(Lane.DOWNLOAD))
+
+            // Journal from before the last disk write, as after process death.
+            q.store.edit(id) { it.copy(lane=Lane.DOWNLOAD,transfer=Transfer.RUNNING,paused=false,bytes=12,speed=200) }
+            q.store.db.close()
+            q = open()
+            q.recover()
+            assertEquals(saved.toLong(),row().bytes)
+            assertEquals(0L,row().speed)
+            step()
+            assertEquals(Problem.EXPIRED,row().problem)
+            assertNotNull(row().encryptedLink)
+            assertArrayEquals(bytes.copyOf(saved),part.readBytes())
+            q.retryLink(id)
+            step()
+            assertEquals(Order.UNKNOWN,row().order)
+            q.retry(id)
+            step()
+            assertEquals(Order.GRANTED,row().order)
+            step()
+            assertEquals(Transfer.COMPLETE,row().transfer)
+            assertEquals(bytes.size.toLong(),row().bytes)
+            assertArrayEquals(bytes,q.source(id).readBytes())
+            assertFalse(part.exists())
+            assertNull(row().encryptedLink)
+            assertEquals(3,oldGets.get())
+            assertEquals(1,posts.get())
+            assertEquals(1,checks.get())
+            q.deleteSource(id)
+            q.store.db.close()
+        }
     }
 
     @Test fun sharedLinkToVerifiedBookWithLostGrantAndProcessRestarts() = runBlocking(Dispatchers.IO) {

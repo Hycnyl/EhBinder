@@ -65,6 +65,8 @@ class QueueService : Service() {
             task == null -> getString(R.string.queue_start)
             process && total > 0 -> getString(R.string.queue_pages,progress,total)
             process -> getString(R.string.queue_work)
+            task.problem == Problem.RECONNECTING -> getString(R.string.queue_reconnecting,Formatter.formatShortFileSize(this,task.bytes))
+            task.problem == Problem.CHECKING -> getString(R.string.queue_checking)
             task.transfer == Transfer.RUNNING -> {
                 fun size(n: Long) = Formatter.formatShortFileSize(this,n)
                 size(task.bytes) + (if (total > 0) " / " + size(total) else "") + "  ·  " + size(task.speed) + "/s"

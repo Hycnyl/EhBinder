@@ -4,4 +4,6 @@
     <string name="queue_pages">Archiving page %1$d of %2$d</string>
     <string name="queue_work">Checking the archive…</string>
     <string name="queue_query">Checking the site…</string>
+    <string name="queue_reconnecting">Reconnecting · %1$s saved</string>
+    <string name="queue_checking">Verifying ZIP…</string>
 </resources>

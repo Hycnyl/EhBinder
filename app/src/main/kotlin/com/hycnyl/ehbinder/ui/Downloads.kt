@@ -33,7 +33,7 @@ fun Downloads(m: BinderModel, rows: List<ArchiveTask>) {
         when (filter) {
             1 -> it.active || it.paused && !it.cancelled
             2 -> it.ready && !it.finished || it.work == Work.REVIEW
-            3 -> it.needsAttention || it.problem !in setOf(Problem.NONE,Problem.ALREADY,Problem.ATTACHMENTS)
+            3 -> it.needsAttention || it.problem !in setOf(Problem.NONE,Problem.ALREADY,Problem.ATTACHMENTS,Problem.RECONNECTING,Problem.CHECKING)
             4 -> it.finished || it.ready && !it.auto
             else -> true
         }
@@ -97,11 +97,17 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
     val pick = if (task.order==Order.CONFIRMED && task.problem==Problem.PERMISSION) folderPicker(m) else null
     val actions = buildList {
         if (!task.finished) {
-            if (task.order == Order.UNKNOWN && idle) { add(Action.RETRY); add(Action.REPRICE) }
+            if (task.order == Order.UNKNOWN && idle) {
+                if (task.transfer == Transfer.FAILED && task.encryptedLink != null) add(Action.RETRY_LINK)
+                add(Action.RETRY)
+                add(Action.REPRICE)
+            }
             else if (task.order == Order.REVIEW && idle) add(Action.REPRICE)
             else if (task.paused && idle) add(Action.RESUME)
             else if (task.active) { add(Action.PAUSE); if (idle) add(Action.FIRST) }
             else if (task.work == Work.FAILED || task.transfer == Transfer.FAILED) add(Action.RETRY)
+            if (idle && task.transfer == Transfer.FAILED && task.order == Order.GRANTED &&
+                task.encryptedLink != null && task.bytes > 0 && !task.imported && !task.remote) add(Action.RESTART)
             if (idle && task.ready && task.work == Work.NONE && !task.imported && !task.paused) {
                 if (task.metadata == Metadata.READY) add(Action.PROCESS)
                 else { add(Action.META); add(Action.PARTIAL) }
@@ -114,7 +120,7 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
     }
     fun invoke(op: Action) {
         menu = false
-        if (op in listOf(Action.DELETE, Action.HIDE, Action.CANCEL, Action.PARTIAL) || op == Action.REPRICE && task.order == Order.UNKNOWN)
+        if (op in listOf(Action.DELETE, Action.HIDE, Action.CANCEL, Action.PARTIAL, Action.RESTART) || op == Action.REPRICE && task.order == Order.UNKNOWN)
             confirm = op else m.action(task,op)
     }
     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 5.dp), shape = RoundedCornerShape(22.dp),
@@ -139,12 +145,13 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
                     }
                 }
             }
-            if (task.transfer in listOf(Transfer.RUNNING,Transfer.QUEUED,Transfer.FAILED) || task.ready) {
+            val retained = !task.ready && !task.imported && task.bytes > 0 && !task.remote
+            if (task.transfer in listOf(Transfer.RUNNING,Transfer.QUEUED,Transfer.FAILED) || task.ready || retained) {
                 val text = bytes(task.bytes) + (if (task.total>0 && !task.ready) " / "+ bytes(task.total) else "") +
-                    (if (task.transfer==Transfer.RUNNING) "  ·  " + bytes(task.speed) + "/s" else "")
+                    (if (task.transfer==Transfer.RUNNING && task.problem==Problem.NONE) "  ·  " + bytes(task.speed) + "/s" else "")
                 Text(text,style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
             }
-            if (task.active) {
+            if (task.active || retained && task.total > 0) {
                 val count = if (task.lane == Lane.PROCESS) task.page.toLong() else task.bytes
                 val total = if (task.lane == Lane.PROCESS) task.pages.toLong() else task.total
                 if (total<=0) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -152,7 +159,7 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
             }
             val problem = if (task.problem == Problem.NONE && task.metadata == Metadata.FAILED && !task.remote && !task.finished &&
                 !task.allowPartial) Problem.METADATA else task.problem
-            if (problem != Problem.NONE) Text(problemLabel(problem), style = MaterialTheme.typography.bodySmall,
+            if (problem != Problem.NONE && problem !in listOf(Problem.RECONNECTING,Problem.CHECKING)) Text(problemLabel(problem), style = MaterialTheme.typography.bodySmall,
                 color = if (task.needsAttention) c.error else c.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
                 if (task.output != null) FilledTonalButton(onClick = {
@@ -177,6 +184,7 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
     confirm?.let { op ->
         AlertDialog(onDismissRequest = { confirm = null },title = { Text(label(op,task)) },text = {
             Text(when (op) {
+                Action.RESTART -> t("删除已保存的 ${bytes(task.bytes)}，使用当前链接从头下载。不会重新申请。要保留进度，请返回并选择续传。","Discard ${bytes(task.bytes)} and start over with this link. No new order will be placed. Go back and resume to keep your progress.")
                 Action.DELETE -> t("永久删除本机暂存的原始文件。已导出的文件和成品不受影响。","Permanently delete this staged source. Exports and finished CBZ files stay intact.")
                 Action.HIDE -> t("从列表移除并停止任务。保留原包和成品，原包仍可在设置中管理。","Stop and remove from the list. Manage retained ZIPs in Settings. Finished books stay intact.")
                 Action.REPRICE -> t("原申请结果仍不确定。重新申请可能再次扣费，建议先核实站点记录。","The previous result is unknown. Check the site first. Submitting again may charge twice.")

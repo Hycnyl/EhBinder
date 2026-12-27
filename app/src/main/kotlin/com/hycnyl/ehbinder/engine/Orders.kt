@@ -18,7 +18,11 @@ fun ArchiveTask.afterInterruption(): ArchiveTask {
             Work.CLEANING -> Work.CLEANUP
             else -> work
         })
-    return if (order == Order.SUBMITTING) next.copy(problem = Problem.VERIFY) else next
+    return when {
+        order == Order.SUBMITTING -> next.copy(problem = Problem.VERIFY)
+        problem == Problem.RECONNECTING || problem == Problem.CHECKING -> next.copy(problem = Problem.NONE)
+        else -> next
+    }
 }
 
 fun ArchiveTask.withSource(size: Long, digest: String): ArchiveTask = copy(
@@ -85,7 +89,9 @@ class Orders(
         write(id) {
             when {
                 encrypted != null -> it.copy(order = Order.GRANTED, encryptedLink = encrypted,
-                    transfer = Transfer.QUEUED, problem = Problem.NONE)
+                    transfer = Transfer.QUEUED, problem = Problem.NONE,
+                    // A renewed URL can represent another resource. Check its bytes.
+                    etag = if (checkOnly) null else it.etag)
                 status.state == "DISPATCHED" && task.remote -> it.copy(order = Order.DISPATCHED,problem = Problem.NONE)
                 status.state == "FUNDS" -> it.copy(order = Order.REVIEW, problem = Problem.FUNDS)
                 status.state == "NO_CLIENT" -> it.copy(order = Order.REVIEW, problem = Problem.HATH)

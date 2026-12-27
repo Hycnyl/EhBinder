@@ -23,6 +23,8 @@ fun stateLabel(item: ArchiveTask) = with(item) {
         work == Work.QUEUED -> t("等待处理","Waiting to process")
         order == Order.SUBMITTING -> t("正在申请","Submitting")
         order == Order.PREPARING || order == Order.VERIFY -> t("正在核实","Checking order")
+        transfer == Transfer.RUNNING && problem == Problem.RECONNECTING -> t("断线，自动重连中","Reconnecting")
+        transfer == Transfer.RUNNING && problem == Problem.CHECKING -> t("校验 ZIP 中","Verifying ZIP")
         transfer == Transfer.RUNNING -> t("下载中","Downloading")
         transfer == Transfer.FAILED -> t("下载失败","Download failed")
         transfer == Transfer.REMOVED -> t("原包已删除","Source removed")
@@ -36,11 +38,15 @@ fun stateLabel(item: ArchiveTask) = with(item) {
 @Composable
 fun problemLabel(p: Problem): String = when (p) {
     Problem.NONE -> ""
+    Problem.RECONNECTING -> t("连接中断，正在自动重试…","Connection lost. Retrying automatically…")
+    Problem.CHECKING -> t("正在校验 ZIP…","Verifying ZIP…")
+    Problem.RANGE -> t("服务器未提供匹配的续传内容，已保留进度。可换回原网络重试，或确认从头下载。","No matching range from the server. Progress saved. Retry on the previous network or start over.")
+    Problem.COOLDOWN -> t("服务器要求稍后重试，已停止自动重连。","The server asked to wait. Retry later.")
     Problem.AUTH -> t("请登录原账户，或重新核对申请账户。","Sign in to the original account or review the order.")
     Problem.FUNDS -> t("站点提示余额不足。","The site reported insufficient funds.")
     Problem.PRICE -> t("版本、费用或账户有变化，请重新查价确认。","Version, cost or account changed. Review the new price.")
     Problem.VERIFY -> t("站点未明确回复。先核实原申请，重新申请可能再次扣费。","No clear response. Check the order first. A new order may charge again.")
-    Problem.EXPIRED -> t("下载链接已失效。请核实原申请，避免重复扣费。","Link expired. Check the order to avoid another charge.")
+    Problem.EXPIRED -> t("链接可能过期或受 IP 限制。可切回原网络重试，或核实原申请。每条链接最多允许两个 /24 网段。","Link expired or IP restricted. Retry on the previous network or check the order. Each link allows up to two /24 networks.")
     Problem.HATH -> t("此账户尚未绑定 H@H 客户端。","No H@H client is linked to this account.")
     Problem.METERED -> t("等待非计费网络，可在连上后继续。","Resume on an unmetered connection.")
     Problem.METADATA -> t("资料不完整。可单独补全或按现有资料处理。","Retry metadata or process with the available details.")
@@ -71,11 +77,14 @@ fun label(op: Action, task: ArchiveTask) = when (op) {
     Action.PAUSE -> t("暂停","Pause")
     Action.CANCEL -> t("取消任务","Cancel task")
     Action.RESUME -> t("继续","Resume")
+    Action.RETRY_LINK -> t("重试原链接","Retry link")
+    Action.RESTART -> t("从头下载","Start over")
     Action.FIRST -> t("移到队首","Move to front")
     Action.RETRY -> when {
         task.order == Order.UNKNOWN -> t("核实原申请","Check order")
         task.work == Work.CLEANUP -> t("重试清理","Retry cleanup")
         task.work == Work.FAILED -> t("重试处理","Retry processing")
+        task.bytes > 0 -> t("继续下载","Resume download")
         else -> t("重试下载","Retry download")
     }
     Action.REPRICE -> t("重新查价","Review price")

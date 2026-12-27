@@ -9,7 +9,7 @@ import com.hycnyl.ehbinder.site.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-enum class Action { PAUSE, CANCEL, RESUME, RETRY, FIRST, HIDE, DELETE, META, PROCESS, PARTIAL, REPRICE }
+enum class Action { PAUSE, CANCEL, RESUME, RETRY, RETRY_LINK, RESTART, FIRST, HIDE, DELETE, META, PROCESS, PARTIAL, REPRICE }
 enum class Notice { INVALID, AUTH, SIGNED_OUT, EXISTS, FAILED, QUEUED, EXPORTED, STOPPED }
 class BinderModel(application: android.app.Application) : AndroidViewModel(application) {
     val app = application as BinderApp
@@ -96,6 +96,8 @@ class BinderModel(application: android.app.Application) : AndroidViewModel(appli
                 Action.CANCEL -> queue.pause(t.id,true)
                 Action.RESUME -> queue.resume(t.id)
                 Action.RETRY -> queue.retry(t.id)
+                Action.RETRY_LINK -> queue.retryLink(t.id)
+                Action.RESTART -> queue.restartDownload(t.id)
                 Action.FIRST -> queue.prioritize(t.id)
                 Action.HIDE -> queue.hide(t.id)
                 Action.DELETE -> queue.deleteSource(t.id)

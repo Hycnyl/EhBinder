@@ -4,4 +4,6 @@
     <string name="queue_pages">正在归档第 %1$d 页，共 %2$d 页</string>
     <string name="queue_work">正在校验归档…</string>
     <string name="queue_query">正在核对站点信息…</string>
+    <string name="queue_reconnecting">正在重连 · 已保存 %1$s</string>
+    <string name="queue_checking">正在校验 ZIP…</string>
 </resources>
