@@ -1,30 +1,36 @@
 package com.hycnyl.ehbinder
 
+import android.app.LocaleManager
 import android.content.Intent
-import android.content.res.Configuration
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
-import androidx.lifecycle.ViewModelProvider
-import java.util.Locale
-import com.hycnyl.ehbinder.site.*
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import android.net.Uri
 import android.graphics.Bitmap
-import java.io.File
+import android.net.Uri
+import android.os.LocaleList
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hycnyl.ehbinder.archive.SafLibrary
 import com.hycnyl.ehbinder.data.*
+import com.hycnyl.ehbinder.site.*
+import com.hycnyl.ehbinder.ui.*
+import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -51,26 +57,21 @@ class ShareFlowTest {
         shot.recycle()
     }
 
-    @Test fun chineseDarkSheetAndLargeTextPreservePricesAndSelection() {
+    @Test @SdkSuppress(minSdkVersion = 33)
+    fun chineseDarkSheetShowsBothDestinationsWithoutSubmitting() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ScenarioApp
         val initial = runBlocking { app.settings.flow.first() }
         val submitted = app.submissions.get()
         val ref = GalleryRef(Site.E,23002,"9876543210")
         val (options,funds) = runBlocking { app.site.quotes(ref) }
-        val scale = mutableFloatStateOf(1f)
+        val locales = app.getSystemService(LocaleManager::class.java)
+        val before = locales.applicationLocales
         try {
+            // The modal sheet lives in a separate Android window. Set the
+            // application's language so both windows use the same configuration.
+            locales.applicationLocales = LocaleList.forLanguageTags("zh-CN")
             runBlocking { app.settings.change { copy(theme="dark",dynamic=false) } }
             ActivityScenario.launch<MainActivity>(Intent(app,MainActivity::class.java)).use { activity ->
-                activity.onActivity { a ->
-                    val model = ViewModelProvider(a)[BinderModel::class.java]
-                    val zh = Configuration(a.resources.configuration).apply { setLocale(Locale.SIMPLIFIED_CHINESE) }
-                    a.setContent {
-                        val density = Density(LocalDensity.current.density,scale.floatValue)
-                        CompositionLocalProvider(LocalConfiguration provides zh, LocalDensity provides density) {
-                            MainScreen(model)
-                        }
-                    }
-                }
                 awaitText("图片配额").assertExists()
                 awaitText("746").assertExists()
                 capture("account-zh")
@@ -80,23 +81,51 @@ class ShareFlowTest {
                     model.preview = Preview(ref,app.site.account(),options,
                         buildJsonObject { put("title","画廊示例") }, funds)
                 }
+                awaitText("画廊示例").assertExists()
+                capture("archive-options-zh")
                 awaitText("确认下载").assertTextContains("1,200 GP",substring=true)
                 val remote = compose.onNodeWithTag("option-hath-1280")
                 val other = compose.onNodeWithTag("option-hath-org")
                 assertEquals(remote.fetchSemanticsNode().positionInRoot.y,other.fetchSemanticsNode().positionInRoot.y,1f)
-                capture("archive-options-zh")
-                compose.runOnIdle { scale.floatValue = 1.75f }
-                val original = compose.onNodeWithTag("option-org").assertIsSelected()
-                val resampled = compose.onNodeWithTag("option-res")
-                assertTrue(resampled.fetchSemanticsNode().positionInRoot.y > original.fetchSemanticsNode().positionInRoot.y)
-                original.performScrollTo().assertTextContains("1,200 GP",substring=true)
-                capture("large-text")
-                resampled.performScrollTo().performClick()
+                compose.onNodeWithTag("option-res").performScrollTo().performClick()
                 awaitText("确认下载").assertTextContains("免费",substring=true)
                 assertEquals(submitted,app.submissions.get())
             }
         } finally {
+            locales.applicationLocales = before
             runBlocking { app.settings.change { initial } }
+        }
+    }
+
+    @Test fun largeTextKeepsTheWholePriceAndUnknownFeesUnavailable() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ScenarioApp
+        val ref = GalleryRef(Site.E,23002,"9876543210")
+        val local = runBlocking { app.site.quotes(ref).first.filterNot { it.isHath } }
+        val options = local + ArchiveOption("1920","1920px","12 MB","?",true)
+        ActivityScenario.launch<MainActivity>(Intent(app,MainActivity::class.java)).use { activity ->
+            activity.onActivity { a ->
+                a.setContent {
+                    var selected by remember { mutableStateOf(options.first()) }
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,1.75f)) {
+                        BinderTheme(PreferencesState()) {
+                            Surface(Modifier.fillMaxSize()) {
+                                Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                                    FundsStrip(Funds(123456789L,9876543L))
+                                    ArchiveChoices(options,selected) { selected = it }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            awaitText("123,456,789").assertExists()
+            val original = compose.onNodeWithTag("option-org").assertIsSelected()
+            val resampled = compose.onNodeWithTag("option-res")
+            assertTrue(resampled.fetchSemanticsNode().positionInRoot.y > original.fetchSemanticsNode().positionInRoot.y)
+            capture("large-text")
+            original.performScrollTo().assertTextContains("1,200 GP",substring=true)
+            resampled.performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithTag("option-hath-1920").performScrollTo().assertIsNotEnabled()
         }
     }
 

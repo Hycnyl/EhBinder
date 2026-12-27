@@ -5,11 +5,13 @@
 把 [EhViewer Revived](https://github.com/Hycnyl/EhViewer-Revived) 分享的画廊或本地 ZIP、CBZ 整理成 [Mihon](https://github.com/mihonapp/mihon) 书库里独立的一本作品。EhBinder 使用自己的登录会话、任务数据库和暂存目录，不写入阅读器数据库。
 
 <p align="center">
-  <img src="art/downloads.png" alt="下载管理，深色主题" width="23%">
+  <img src="art/account.png" alt="下载管理、图片配额和余额" width="23%">
+  <img src="art/archive-options.png" alt="本机 ZIP 与 H@H 的双栏报价" width="23%">
   <img src="art/batch.png" alt="批量处理与书库选择" width="23%">
   <img src="art/review.png" alt="缩略图页序校对，浅色主题" width="23%">
-  <img src="art/settings.png" alt="设置、语言与外观" width="23%">
 </p>
+
+截图使用模拟账户和报价。另见[登录前的下载管理](art/downloads.png)、[语言与外观设置](art/settings.png)和[彩色及单色主题图标](art/icons.png)。
 
 ## 安装与使用
 
@@ -69,7 +71,7 @@ cargo test --locked --manifest-path native/Cargo.toml
 ./gradlew :app:assembleRelease :app:lintRelease
 ```
 
-本地回环测试默认用 16 MiB 模拟 ZIP。要验证 2 GiB 以上的偏移量，可在预留至少 7 GiB 空间后运行以下命令。测试会强制断开两次，核对范围请求和最终 SHA-256。
+本地回环测试默认用 16 MiB 模拟 ZIP。要验证 2 GiB 以上的偏移量，可预留至少 7 GiB 空间后运行以下命令。将 `3072` 改为 `6144` 可测试 ZIP64 和 4 GiB 以上的偏移量，需预留至少 13 GiB 空间。测试会强制断开两次，核对范围请求和最终 SHA-256。
 
 ```sh
 EHBINDER_STRESS_MIB=3072 ./gradlew :app:testDebugUnitTest --tests '*ResumeTransportTest*' --rerun -PbuildAbis=x86_64

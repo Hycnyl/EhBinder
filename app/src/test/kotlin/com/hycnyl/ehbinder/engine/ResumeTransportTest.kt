@@ -88,7 +88,7 @@ class ResumeTransportTest {
     }
 
     @Test fun realSocketFailureWithoutStrongValidatorResumesWithBoundedOverlap() = runBlocking {
-        val size = System.getenv("EHBINDER_STRESS_MIB")?.toIntOrNull()?.coerceIn(16,4096) ?: 16
+        val size = System.getenv("EHBINDER_STRESS_MIB")?.toIntOrNull()?.coerceIn(16,8192) ?: 16
         val file = createZip(size)
         val folder = temp.newFolder()
         val offsets = CopyOnWriteArrayList<String>()
@@ -141,11 +141,13 @@ class ResumeTransportTest {
                     }
                 }
                 assertEquals(file.length(),result.length())
+                if (size >= 4096) assertTrue(result.length() > 0xffff_ffffL)
                 assertEquals(file.digest(),result.digest())
                 assertEquals(2,waits.size)
                 assertEquals(2,checkpoints.size)
                 assertTrue(checkpoints[0] > file.length()/4)
                 assertTrue(checkpoints[1] > file.length()*2/3)
+                if (size >= 6144) assertTrue(checkpoints[1] - 65536 > 0xffff_ffffL)
                 assertEquals(listOf("GET full null") + checkpoints.map { "GET bytes=${it-65536}- null" }, offsets)
                 assertFalse(File(folder,"source.zip.part").exists())
                 println("Loopback ZIP ${result.length()} bytes, checkpoints $checkpoints, requests $offsets")

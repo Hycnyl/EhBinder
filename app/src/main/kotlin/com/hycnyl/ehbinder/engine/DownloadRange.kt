@@ -18,8 +18,10 @@ internal data class Segment(val endExclusive: Long, val total: Long, val tag: St
  */
 internal class DownloadRange(val saved: Long, private val expected: Long, tag: String?) {
     val validator = if (saved > 0) tag.strongTag() else null
-    val start = if (validator != null) saved else (saved - OVERLAP).coerceAtLeast(0)
-    val overlap = (saved - start).toInt()
+    // Some hosts answer bytes=0- with a full response, even when they
+    // support resuming. Leave a nonzero offset for short prefixes as well.
+    val overlap = if (validator != null) 0 else minOf(OVERLAP, (saved + 1) / 2).toInt()
+    val start = saved - overlap
 
     fun check(status: Int, headers: Headers): Segment {
         val problem = if (saved > 0) Problem.RANGE else Problem.NETWORK

@@ -95,13 +95,14 @@ class TransferTest {
         val fresh = request.copy(etag = null)
         rejected(MockEngine { respond(archive) },r=fresh)
         rejected(MockEngine {
-            respond(archive.clone().also { it[30]++ },HttpStatusCode.PartialContent,
-                headersOf("Content-Range","bytes 0-${total-1}/$total"))
+            respond(archive.copyOfRange(20,archive.size).also { it[10]++ },HttpStatusCode.PartialContent,
+                headersOf("Content-Range","bytes 20-${total-1}/$total"))
         },r=fresh)
         val file = receive(MockEngine { r ->
             Assert.assertNull(r.headers["If-Range"])
-            Assert.assertEquals("bytes=0-",r.headers["Range"])
-            respond(archive,HttpStatusCode.PartialContent,headersOf("Content-Range","bytes 0-${total-1}/$total"))
+            Assert.assertEquals("bytes=20-",r.headers["Range"])
+            respond(archive.copyOfRange(20,archive.size),HttpStatusCode.PartialContent,
+                headersOf("Content-Range","bytes 20-${total-1}/$total"))
         },fresh)
         Assert.assertArrayEquals(archive,file.readBytes())
     }
@@ -110,7 +111,7 @@ class TransferTest {
         part.writeBytes(archive.copyOf(50))
         var calls = 0
         val file = receive(MockEngine { r ->
-            val start = if (++calls == 1) 50 else 0
+            val start = if (++calls == 1) 50 else 25
             Assert.assertEquals("bytes=$start-",r.headers["Range"])
             respond(archive.copyOfRange(start,archive.size),HttpStatusCode.PartialContent,
                 headersOf("Content-Range","bytes $start-${total - 1}/$total"))
@@ -175,15 +176,17 @@ class TransferTest {
         part.writeBytes(archive.copyOf(40))
         val corrupt = archive.clone().also { it[80] = (it[80].toInt() xor 0x40).toByte() }
         rejected(MockEngine {
-            respond(corrupt,HttpStatusCode.PartialContent,headersOf("Content-Range","bytes 0-${total-1}/$total"))
+            respond(corrupt.copyOfRange(20,corrupt.size),HttpStatusCode.PartialContent,
+                headersOf("Content-Range","bytes 20-${total-1}/$total"))
         },Problem.INVALID_ZIP,request.copy(etag=null))
     }
 
     @Test fun unknownLengthDoesNotLoseProgressOnTheNextLaunch() {
         part.writeBytes(archive.copyOfRange(0,70))
         val source = receive(MockEngine { r ->
-            Assert.assertEquals("bytes=0-",r.headers["Range"])
-            respond(archive,HttpStatusCode.PartialContent,headersOf("Content-Range","bytes 0-${total-1}/$total"))
+            Assert.assertEquals("bytes=35-",r.headers["Range"])
+            respond(archive.copyOfRange(35,archive.size),HttpStatusCode.PartialContent,
+                headersOf("Content-Range","bytes 35-${total-1}/$total"))
         },request.copy(etag = "W/\"weak\"", total = -1))
         Assert.assertArrayEquals(archive,source.readBytes())
     }

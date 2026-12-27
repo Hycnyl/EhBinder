@@ -61,7 +61,10 @@ fun Downloads(m: BinderModel, rows: List<ArchiveTask>) {
         }
         if (local.isEmpty()) item {
             val height = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
-            val compact = with(androidx.compose.ui.platform.LocalDensity.current) { height.toDp()<580.dp || fontScale>1.2f }
+            val compact = with(androidx.compose.ui.platform.LocalDensity.current) {
+                val minimumHeight = if (m.account.id != null) 740.dp else 580.dp
+                height.toDp() < minimumHeight || fontScale > 1.2f
+            }
             val minimum = if (compact) Modifier else Modifier.fillParentMaxHeight(.78f)
             Column(minimum.fillMaxWidth().padding(horizontal = 22.dp,vertical=16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -159,6 +162,11 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
             }
             val problem = if (task.problem == Problem.NONE && task.metadata == Metadata.FAILED && !task.remote && !task.finished &&
                 !task.allowPartial) Problem.METADATA else task.problem
+            if (retained && task.paused && !task.cancelled && problem == Problem.NONE && task.transfer == Transfer.QUEUED) {
+                Text(t("进度已保存。切换网络前请注意，同一链接最多允许两个 /24 网段。",
+                    "Progress saved. Before switching networks, note that each link allows up to two /24 networks."),
+                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            }
             if (problem != Problem.NONE && problem !in listOf(Problem.RECONNECTING,Problem.CHECKING)) Text(problemLabel(problem), style = MaterialTheme.typography.bodySmall,
                 color = if (task.needsAttention) c.error else c.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {

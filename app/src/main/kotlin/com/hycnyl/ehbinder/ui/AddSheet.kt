@@ -73,7 +73,7 @@ fun fee(option: ArchiveOption) = when (option.price) {
 }
 
 @Composable
-private fun ArchiveChoices(
+internal fun ArchiveChoices(
     options: List<ArchiveOption>, selected: ArchiveOption?, select: (ArchiveOption) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
