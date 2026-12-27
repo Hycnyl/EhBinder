@@ -78,7 +78,7 @@ fun MainScreen(m: BinderModel) {
                 when (m.tab) {
                     0 -> Downloads(m,rows)
                     1 -> Batch(m,prefs,rows,::notifications)
-                    else -> { Header(tabs[m.tab]); AccountRow(m) }
+                    else -> SettingsScreen(m,prefs)
                 }
             }
         }

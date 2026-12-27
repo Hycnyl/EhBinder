@@ -60,6 +60,15 @@ object BinderMotion : MotionScheme by MotionScheme.expressive() {
 fun BinderTheme(prefs: PreferencesState, content: @Composable () -> Unit) {
     val night = when (prefs.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    SideEffect {
+        val window = (context as? android.app.Activity)?.window
+        if (window != null) {
+            val bars = androidx.core.view.WindowCompat.getInsetsController(window,view)
+            bars.isAppearanceLightStatusBars = !night
+            bars.isAppearanceLightNavigationBars = !night
+        }
+    }
     val colors = if (prefs.dynamic && Build.VERSION.SDK_INT >= 31) {
         if (night) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else if (night) dark else light
@@ -101,9 +110,9 @@ fun SectionTitle(label: String) {
 }
 
 @Composable
-fun BookArt(batch: Boolean = false) {
+fun BookArt(batch: Boolean = false, compact: Boolean = false) {
     val c = MaterialTheme.colorScheme
-    Canvas(Modifier.size(196.dp, 142.dp)) {
+    Canvas(if (compact) Modifier.size(126.dp, 91.dp) else Modifier.size(196.dp, 142.dp)) {
         scale(size.width / 196f, size.height / 142f, pivot = Offset.Zero) {
             drawCircle(c.secondaryContainer.copy(alpha = .55f), 68f, Offset(98f,70f))
             drawOval(c.onSurface.copy(.1f), Offset(21f,120f), Size(156f,12f))

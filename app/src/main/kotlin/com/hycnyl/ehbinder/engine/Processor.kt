@@ -206,7 +206,9 @@ class Processor(
             store.edit(id) { it.copy(work=Work.DONE,output=uri,keepSource=true,problem=Problem.ALREADY) }
         }
         // A skipped item cannot authorize deleting an internal download.
-        if (dao.find(id)?.imported==true) File(directory(id),"source.zip").delete()
+        if (dao.find(id)?.imported==true && File(directory(id),"source.zip").delete()) {
+            store.edit(id) { it.copy(transfer=Transfer.REMOVED) }
+        }
     }
 
     private suspend fun finish(a: ArchiveArtifact, plan: ArchivePlan, checkpoint: () -> Unit) {

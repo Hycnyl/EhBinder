@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.hycnyl.ehbinder.BinderModel
 import com.hycnyl.ehbinder.data.PreferencesState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hycnyl.ehbinder.site.*
 
 @Composable
@@ -68,6 +69,9 @@ fun fee(option: ArchiveOption) = when (option.price) {
 fun AddSheet(m: BinderModel, prefs: PreferencesState,
     order: ((Preview, ArchiveOption, Boolean) -> Unit)? = null) {
     val p = m.preview
+    val tasks by m.tasks.collectAsStateWithLifecycle()
+    val gid = p?.ref?.gid ?: m.edit?.let { GalleryRef.parse(it)?.gid }
+    val existing = tasks.filter { gid != null && it.gid == gid && it.id != m.reapprove && (!it.imported || it.finished) }
     ModalBottomSheet(onDismissRequest = m::closeQuery, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             .padding(bottom = 20.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -75,6 +79,19 @@ fun AddSheet(m: BinderModel, prefs: PreferencesState,
                 Text(if (p == null) t("添加画廊","Add gallery") else t("确认归档","Review archive"),
                     Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Tool(Icons.Rounded.Close,t("关闭","Close"),click = m::closeQuery)
+            }
+            existing.forEach { row ->
+                Surface(onClick={m.locate(row)},shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.Bookmark,null)
+                        Column(Modifier.weight(1f)) {
+                            Text(t("查看已有任务","View existing task"),style=MaterialTheme.typography.titleSmall)
+                            Text(versionLabel(row.version)+"  ·  "+stateLabel(row), style=MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(Icons.Rounded.ChevronRight,null)
+                    }
+                }
             }
             when {
                 m.querying -> {
@@ -138,7 +155,15 @@ fun AddSheet(m: BinderModel, prefs: PreferencesState,
                         if (auto && prefs.tree.isBlank()) Text(t("下载完成后，请选择 Mihon 的 local 目录。","Choose Mihon's local folder before processing."),
                             style = MaterialTheme.typography.bodyMedium)
                     }
-                    if (m.account.id == null || m.account.id != p.account) {
+                    val match = existing.firstOrNull { row ->
+                        row.version == option?.res && row.remote == option.isHath &&
+                            (!row.imported || row.target == prefs.tree)
+                    }
+                    if (match != null) {
+                        Button({ m.locate(match) },Modifier.fillMaxWidth()) {
+                            Text(t("已有此版本，查看任务","View existing edition"))
+                        }
+                    } else if (m.account.id == null || m.account.id != p.account) {
                         Button({ m.login = true },Modifier.fillMaxWidth()) { Text(t("登录并重新查价","Sign in and refresh prices")) }
                     } else if (order != null) {
                         Button({ option?.let { order(p,it,auto && !it.isHath) } }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = option?.price != null) {

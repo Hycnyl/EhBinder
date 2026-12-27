@@ -27,7 +27,13 @@ class BinderModel(application: android.app.Application) : AndroidViewModel(appli
     var accountError by mutableStateOf(false)
     var refreshing by mutableStateOf(false)
     val tasks = app.store.dao.observe().stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
-    private var reapprove: String? = null
+    var reapprove: String? = null
+        private set
+    fun locate(row: ArchiveTask) {
+        closeQuery()
+        tab = if (row.imported) 1 else 0
+        focused = row.id
+    }
     private var adding = false
     var focused by mutableStateOf<String?>(null)
     val queue get() = app.coordinator

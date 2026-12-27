@@ -47,7 +47,7 @@ fun Batch(m: BinderModel, prefs: PreferencesState, tasks: List<ArchiveTask>, not
     }
     BackHandler(enabled = selected.isNotEmpty()) { selected=emptyList() }
     Header(t("批量处理","Batch processing")) {
-        FilledTonalButton(import) {
+        if (rows.isNotEmpty()) FilledTonalButton(import) {
             Icon(Icons.Rounded.Add,null,Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text(t("导入","Import"))
@@ -89,13 +89,14 @@ fun Batch(m: BinderModel, prefs: PreferencesState, tasks: List<ArchiveTask>, not
             }
         }
         if (rows.isEmpty()) item {
-            Column(Modifier.fillParentMaxHeight(.55f).fillMaxWidth().padding(horizontal=28.dp,vertical=12.dp),
+            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                BookArt(true)
+                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 730
+                BookArt(true, compact)
                 Spacer(Modifier.height(12.dp))
                 Text(t("整理本地画廊","Organize local galleries"),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(6.dp))
-                Text(t("可离线多选 ZIP 或 CBZ。外部原件始终保留。","Import ZIP or CBZ files offline. Your originals stay intact."),
+                Text(t("离线导入 ZIP 或 CBZ，保留外部原件。","Import ZIPs or CBZs offline. Originals stay intact."),
                     style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 Button(import) { Text(t("选择文件","Choose files")) }

@@ -1,3 +1,17 @@
+import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.ScopedArtifacts
+import org.gradle.kotlin.dsl.getByType
+import org.gradle.kotlin.dsl.register
+import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidExtension
+import org.jetbrains.kotlin.gradle.plugin.KotlinBaseApiPlugin
+import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinAndroidTarget
+import org.jetbrains.kotlin.tooling.KotlinToolingMetadata
+import org.jetbrains.kotlin.tooling.toJsonString
+
+
 plugins {
     alias(libs.plugins.android)
     alias(libs.plugins.compose)
@@ -18,6 +32,11 @@ val buildNative = tasks.register<Exec>("buildNative") {
     inputs.property("ndkRevision", ndkRevision)
     outputs.dir(nativeLibs)
     commandLine("python3", "tools/build-native.py", nativeLibs.get().asFile, ndkRevision, *abis.toTypedArray())
+}
+val creditAssets = layout.buildDirectory.dir("generated/creditAssets")
+val copyCredits = tasks.register<Sync>("copyCredits") {
+    from(rootDir) { include("NOTICE", "LICENSE", "LICENSE-APACHE") }
+    into(creditAssets)
 }
 val hostParser = tasks.register<Exec>("hostParser") {
     workingDir(rootDir)
@@ -65,13 +84,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+    sourceSets.getByName("main").assets.srcDir(creditAssets.get().asFile)
     sourceSets.getByName("main").jniLibs.srcDir(nativeLibs.get().asFile)
-    sourceSets.getByName("androidTest").assets.srcDir("schemas")
+    sourceSets.getByName("test").kotlin.srcDir("src/sharedTest/kotlin")
+    sourceSets.getByName("androidTest").kotlin.srcDir("src/sharedTest/kotlin")
+    sourceSets.getByName("androidTest").assets.srcDirs("schemas", "src/test/resources")
     packaging.resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/INDEX.LIST")
     dependenciesInfo.includeInApk = false
     lint { checkReleaseBuilds = true }
 }
-tasks.named("preBuild").configure { dependsOn(buildNative) }
+tasks.named("preBuild").configure { dependsOn(buildNative, copyCredits) }
 kotlin {
     compilerOptions {
         freeCompilerArgs.addAll(
@@ -111,9 +133,81 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:${libs.versions.coil.get()}")
     testImplementation("junit:junit:4.13.2")
     testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
+    androidTestImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.4.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// Adapted from Revived d47ea5ba, build-logic/convention/.../KotlinToolingMetadata.kt.
+fun Project.configureKotlinToolingMetadata() {
+    val android = extensions.getByType<ApplicationExtension>()
+    val kotlin = extensions.getByType<KotlinAndroidExtension>()
+    extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { variant ->
+        check(kotlin.target is KotlinAndroidTarget)
+        val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
+        val metadata = tasks.register<GenerateKotlinToolingMetadataTask>("generate${variantName}KotlinToolingMetadata") {
+            kotlinVersion.set(project.getKotlinPluginVersion())
+            gradleVersion.set(gradle.gradleVersion)
+            javaSourceCompatibility.set(android.compileOptions.sourceCompatibility.toString())
+            javaTargetCompatibility.set(android.compileOptions.targetCompatibility.toString())
+        }
+        variant.artifacts.forScope(ScopedArtifacts.Scope.PROJECT).use(metadata)
+            .toAppend(ScopedArtifact.JAVA_RES) { it.outputDirectory }
+    }
+}
+
+/** Standard Kotlin tooling metadata for AGP's built-in Kotlin base API plugin. */
+@CacheableTask
+abstract class GenerateKotlinToolingMetadataTask : DefaultTask() {
+    @get:Input
+    abstract val kotlinVersion: Property<String>
+
+    @get:Input
+    abstract val gradleVersion: Property<String>
+
+    @get:Input
+    abstract val javaSourceCompatibility: Property<String>
+
+    @get:Input
+    abstract val javaTargetCompatibility: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val metadata = KotlinToolingMetadata(
+            schemaVersion = KotlinToolingMetadata.currentSchemaVersion,
+            buildSystem = "Gradle",
+            buildSystemVersion = gradleVersion.get(),
+            buildPlugin = KotlinBaseApiPlugin::class.java.name,
+            buildPluginVersion = kotlinVersion.get(),
+            projectSettings = KotlinToolingMetadata.ProjectSettings(
+                isHmppEnabled = true,
+                isCompatibilityMetadataVariantEnabled = false,
+                isKPMEnabled = false,
+            ),
+            projectTargets = listOf(
+                KotlinToolingMetadata.ProjectTargetMetadata(
+                    target = KotlinAndroidTarget::class.java.name,
+                    platformType = "androidJvm",
+                    extras = KotlinToolingMetadata.ProjectTargetMetadata.Extras(
+                        android = KotlinToolingMetadata.ProjectTargetMetadata.AndroidExtras(
+                            sourceCompatibility = javaSourceCompatibility.get(),
+                            targetCompatibility = javaTargetCompatibility.get(),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        outputDirectory.file("kotlin-tooling-metadata.json").get().asFile.apply {
+            parentFile.mkdirs()
+            writeText(metadata.toJsonString())
+        }
+    }
+}
+
+project.configureKotlinToolingMetadata()

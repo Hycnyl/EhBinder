@@ -1,0 +1,69 @@
+name: Offline reader compatibility
+on:
+  workflow_dispatch:
+    inputs:
+      sample_run:
+        description: Android checks run ID with the reader-sample artifact (latest successful run by default)
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        reader: [revived, mihon]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download a three-page CBZ made by the production profile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAMPLE: ${{ inputs.sample_run }}
+        run: |
+          set -eu
+          if [ -z "$SAMPLE" ]; then
+            SAMPLE=$(gh run list --workflow build.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          [[ "$SAMPLE" =~ ^[0-9]+$ ]]
+          echo "Checking reader sample from $SAMPLE"
+          gh run download "$SAMPLE" -n reader-sample -D books
+          test -f "books/local/1234567-Binder Sample/1234567.cbz"
+      - name: Verify pinned public reader and enable KVM
+        env:
+          READER: ${{ matrix.reader }}
+        run: |
+          set -eu
+          if [ "$READER" = mihon ]; then
+            uri=https://github.com/mihonapp/mihon/releases/download/v0.21.3/mihon-x86_64-v0.21.3.apk
+            sha=ec762db5e17d334a2dc0adf6c6ae9aec400499217e7625e8b7fbd40a86887671
+          else
+            uri=https://github.com/Hycnyl/EhViewer-Revived/releases/download/v1.17.45/EhViewer-1.17.45-x86_64.apk
+            sha=81900e0e100a99c7e0b8921bd70130f7207ffb10ad72e26e5fa081d13ae7d111
+          fi
+          curl -fsSL --retry 3 "$uri" -o reader.apk
+          echo "$sha  reader.apk" | sha256sum -c -
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/readers.py ${{ matrix.reader }}
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: reader-${{ matrix.reader }}
+          path: checks/
+          retention-days: 14

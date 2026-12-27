@@ -74,6 +74,7 @@ data class ArchiveArtifact(
 @Dao
 interface TaskDao {
     @Query("SELECT * FROM tasks WHERE hidden=0 ORDER BY priority DESC, created DESC") fun observe(): Flow<List<ArchiveTask>>
+    @Query("SELECT * FROM tasks ORDER BY created DESC") fun observeAll(): Flow<List<ArchiveTask>>
     @Query("SELECT * FROM tasks WHERE id=:id") suspend fun find(id: String): ArchiveTask?
     @Query("SELECT * FROM tasks WHERE `key`=:value") suspend fun byKey(value: String): ArchiveTask?
     @Query("SELECT * FROM tasks") suspend fun all(): List<ArchiveTask>

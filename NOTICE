@@ -34,3 +34,17 @@ Apache-2.0 terms are in LICENSE-APACHE. GPL terms are in LICENSE.
 - Spider/CachedPageFiles.kt, LocalPageCopy.kt and SpiderDen → engine/Files and
   archive. Preserve Copyright 2026 Hycnyl, GPL-3.0-or-later. Rework the integrity
   and staged-publication checks for complete archives and document providers.
+
+- ComicInfo.kt, SpiderDen.kt and CachedPageFiles.kt → archive/Metadata, Scanner,
+  Plan and MihonCbz. Use UTF-8 ComicInfo 2.1 draft fields, site-order mappings
+  and a fully sized STORED writer verified against the source image hashes.
+- build-logic/convention/.../KotlinToolingMetadata.kt → app/build.gradle.kts.
+  Retain the Gradle, Kotlin and Android target metadata for the built variant.
+- tools/release.py, install_check.py and smoke.py → tools/release.py, install.py,
+  device.py and readers.py. Adapt the manifest, ELF checks, device upgrade test
+  and guest-mode URI for EhBinder and the three-page archive fixture.
+
+Interoperability references (no reader APKs or reader databases included):
+https://github.com/mihonapp/mihon/tree/v0.21.3
+https://github.com/anansi-project/comicinfo/tree/main/drafts/v2.1
+EhBinder is independent of the E-Hentai sites, Mihon and their maintainers.
