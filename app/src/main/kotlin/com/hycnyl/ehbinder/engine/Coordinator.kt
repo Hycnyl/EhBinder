@@ -3,6 +3,7 @@ package com.hycnyl.ehbinder.engine
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.room.withTransaction
 import com.hycnyl.ehbinder.data.*
 import com.hycnyl.ehbinder.archive.*
@@ -23,7 +24,7 @@ class Coordinator(
 ) {
     private val dao = store.dao
     val processor = Processor(store,File(context.filesDir,"plans"),::folder,
-        { uri -> context.contentResolver.openInputStream(Uri.parse(uri)) ?: throw Halt(Problem.SOURCE) },
+        { uri -> context.contentResolver.openInputStream(uri.toUri()) ?: throw Halt(Problem.SOURCE) },
         { tree -> SafLibrary(context.contentResolver,tree) })
     private val orders = Orders(site, vault, store::edit)
     private val running = ConcurrentHashMap<String,Job>()
@@ -213,16 +214,29 @@ class Coordinator(
     }
     suspend fun deleteSource(id: String) {
         val task = checkNotNull(dao.find(id))
-        require(!task.imported && task.lane == Lane.IDLE && task.safeToRemove && (!task.active || task.paused))
+        require(task.safeToRemove && !task.active)
         val zip = source(id)
-        val part = File(folder(id),"source.zip.part")
-        for (file in listOf(zip,part)) if (file.exists()) guard(file.delete(),Problem.STORAGE)
-        store.edit(id) { it.copy(transfer = Transfer.REMOVED,encryptedLink = null,etag = null,
-            work = if (it.finished) Work.DONE else Work.NONE,problem = Problem.NONE) }
+        if (task.imported) {
+            // Imported copies may be the only readable copy when a provider
+            // granted temporary access. Protect them on a manual clean-up too.
+            val sourceUri = checkNotNull(task.externalUri).toUri()
+            val original = context.contentResolver.openInputStream(sourceUri)?.use { it.pump() }
+            guard(original != null && original.sha == zip.digest(),Problem.CHANGED)
+        }
+        store.db.withTransaction {
+            val now = checkNotNull(dao.find(id))
+            check(now.safeToRemove && !now.active && now.transfer == task.transfer)
+            for (file in listOf(zip,File(folder(id),"source.zip.part"),File(folder(id),"book.cbz.part")))
+                if (file.exists()) guard(file.delete(),Problem.STORAGE)
+            dao.save(now.copy(transfer=Transfer.REMOVED,encryptedLink=null,etag=null,
+                order=if (!now.imported && !now.finished) Order.REVIEW else now.order,
+                work=if (now.finished) Work.DONE else Work.NONE,bytes=0,speed=0,
+                problem=Problem.NONE))
+        }
     }
     suspend fun export(id: String, uri: Uri) = withContext(Dispatchers.IO) {
         val task = checkNotNull(dao.find(id))
-        require(task.ready && !task.imported)
+        require(task.ready && uri.toString() != task.externalUri && uri.toString() != task.output)
         val file = source(id)
         val fingerprint = file.inputStream().use { input ->
             checkNotNull(context.contentResolver.openOutputStream(uri,"wt")).use { input.pump(it) }

@@ -81,4 +81,15 @@ class OrdersTest {
         Assert.assertEquals(Transfer.NONE,record.transfer)
         Assert.assertEquals(Work.NONE,record.work)
     }
+
+    @Test fun cleanupRetryWakesProcessingOnlyAndCannotRepeatAnOrder() {
+        val retry = record.copy(order=Order.GRANTED,transfer=Transfer.COMPLETE,
+            lane=Lane.IDLE,work=Work.CLEANING)
+        Assert.assertTrue(retry.active)
+        val interrupted = retry.afterInterruption()
+        Assert.assertFalse(interrupted.active)
+        Assert.assertEquals(Work.CLEANUP,interrupted.work)
+        Assert.assertEquals(Order.GRANTED,interrupted.order)
+        Assert.assertTrue(interrupted.ready)
+    }
 }

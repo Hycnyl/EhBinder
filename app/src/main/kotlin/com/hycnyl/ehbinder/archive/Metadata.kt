@@ -67,28 +67,30 @@ fun ComicInfo.galleryFields() = buildJsonObject {
 }
 
 private val unsafeField = Regex("(?i)cookie|pass(word|_hash)?$|direct.?url|archive.?url|download.?url|authorization|api.?key|ipb_|igneous|session|access.?token")
+private val privateValue = Regex("(?i)(?:[?&]start=1(?:&|$)|ipb_pass_hash=|(?:^|[; ])igneous=|^Bearer +)")
 private fun scrub(element: JsonElement, depth: Int): JsonElement {
     require(depth < 32)
     return when (element) {
         is JsonArray -> JsonArray(element.map { scrub(it,depth+1) })
         is JsonObject -> JsonObject(element.filterKeys { !unsafeField.containsMatchIn(it) }.mapValues { scrub(it.value,depth+1) })
-        is JsonPrimitive -> if (element.isString && (element.content.contains("?start=1") || element.content.contains("ipb_pass_hash=",true))) JsonNull else element
+        is JsonPrimitive -> if (element.isString && privateValue.containsMatchIn(element.content)) JsonNull else element
     }
 }
 fun publicGallery(raw: JsonObject) = scrub(raw,0).jsonObject
 
 fun comicBytes(plan: ArchivePlan): ByteArray {
     val raw = plan.gallery
-    val tags = raw.tags().filter { it.isNotBlank() }.map { it.cleanXml() }.distinct()
+    fun field(key: String) = raw.field(key) ?: plan.supplemental.field(key)
+    val tags = (raw.tags() + plan.supplemental.tags()).filter { it.isNotBlank() }.map { it.cleanXml() }.distinct()
     fun from(ns: String) = tags.filter { it.startsWith("$ns:",true) }.map { it.substringAfter(':').trim() }.filter(String::isNotBlank)
-    val lang = raw.field("languageISO")?.takeIf { it.matches(Regex("[a-zA-Z]{2,3}")) }?.lowercase()
+    val lang = field("languageISO")?.takeIf { it.matches(Regex("[a-zA-Z]{2,3}")) }?.lowercase()
         ?: from("language").firstNotNullOfOrNull { languageMap[it.lowercase()] }
-    val rating = raw.field("rating")?.toDoubleOrNull()?.takeIf { it in 0.0..5.0 }
+    val rating = field("rating")?.toDoubleOrNull()?.takeIf { it in 0.0..5.0 }
     val info = ComicInfo(
         title = plan.title.cleanXml(), series = plan.title.cleanXml(), number = "1",count = 1,
-        alternate = raw.field("title_jpn")?.cleanXml(),writer = raw.field("writer")?.cleanXml(),
+        alternate = field("title_jpn")?.cleanXml(),writer = field("writer")?.cleanXml(),
         penciller = from("artist").joinToString().ifEmpty { null },
-        genre = raw.field("category")?.cleanXml(),tags = tags.joinToString().ifEmpty { null },
+        genre = field("category")?.cleanXml(),tags = tags.joinToString().ifEmpty { null },
         web = plan.ref?.url,pageCount = plan.automatic.size, language = lang,
         characters = from("character").joinToString().ifEmpty { null },
         rating = rating?.let { String.format(Locale.ROOT,"%.1f",it) },

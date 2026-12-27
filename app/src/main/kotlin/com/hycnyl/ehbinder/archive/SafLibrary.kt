@@ -3,6 +3,7 @@ package com.hycnyl.ehbinder.archive
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document as Doc
 import android.system.Os
@@ -18,7 +19,7 @@ fun ContentResolver.takeTree(tree: Uri, flags: Int) {
 }
 
 class SafLibrary(private val resolver: ContentResolver, rootTree: String) : Library {
-    private val tree = Uri.parse(rootTree)
+    private val tree = rootTree.toUri()
     init {
         guard(rootTree.isNotEmpty() && resolver.persistedUriPermissions.any {
             it.uri == tree && it.isReadPermission && it.isWritePermission
@@ -37,21 +38,21 @@ class SafLibrary(private val resolver: ContentResolver, rootTree: String) : Libr
         }
     }
     override fun list(parent: String) = documents(DocumentsContract.buildChildDocumentsUriUsingTree(
-        tree,DocumentsContract.getDocumentId(Uri.parse(parent))))
+        tree,DocumentsContract.getDocumentId(parent.toUri())))
     override fun create(parent: String, name: String, directory: Boolean): Document {
-        val uri = DocumentsContract.createDocument(resolver,Uri.parse(parent),
+        val uri = DocumentsContract.createDocument(resolver,parent.toUri(),
             if (directory) Doc.MIME_TYPE_DIR else "application/octet-stream",name) ?: throw Halt(Problem.STORAGE)
         return documents(uri).singleOrNull() ?: throw Halt(Problem.STORAGE)
     }
     override fun rename(doc: Document, name: String): Document? {
-        val uri = DocumentsContract.renameDocument(resolver,Uri.parse(doc.uri),name) ?: return null
+        val uri = DocumentsContract.renameDocument(resolver,doc.uri.toUri(),name) ?: return null
         return documents(uri).singleOrNull()?.copy(uri = uri.toString()) ?: throw Halt(Problem.STORAGE)
     }
-    override fun delete(doc: Document) = DocumentsContract.deleteDocument(resolver,Uri.parse(doc.uri))
-    override fun read(uri: String) = resolver.openInputStream(Uri.parse(uri)) ?: throw Halt(Problem.PERMISSION)
-    override fun write(uri: String) = resolver.openOutputStream(Uri.parse(uri),"wt") ?: throw Halt(Problem.PERMISSION)
+    override fun delete(doc: Document) = DocumentsContract.deleteDocument(resolver,doc.uri.toUri())
+    override fun read(uri: String) = resolver.openInputStream(uri.toUri()) ?: throw Halt(Problem.PERMISSION)
+    override fun write(uri: String) = resolver.openOutputStream(uri.toUri(),"wt") ?: throw Halt(Problem.PERMISSION)
     override fun available(): Long? = runCatching {
-        resolver.openFileDescriptor(Uri.parse(root),"r")?.use {
+        resolver.openFileDescriptor(root.toUri(),"r")?.use {
             val stat = Os.fstatvfs(it.fileDescriptor)
             stat.f_bavail * stat.f_frsize
         }

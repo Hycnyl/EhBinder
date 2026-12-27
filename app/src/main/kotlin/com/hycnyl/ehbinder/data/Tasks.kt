@@ -52,7 +52,7 @@ data class ArchiveTask(
         (metadata == Metadata.FAILED && !allowPartial && !finished)
     val safeToRemove get() = lane == Lane.IDLE && order !in setOf(Order.SUBMITTING,Order.UNKNOWN,Order.PREPARING, Order.VERIFY)
     val active get() = lane != Lane.IDLE || (!paused && !cancelled && (transfer == Transfer.QUEUED ||
-        order in setOf(Order.CONFIRMED,Order.VERIFY,Order.PREPARING) || work == Work.QUEUED || metadata == Metadata.FETCH))
+        order in setOf(Order.CONFIRMED,Order.VERIFY,Order.PREPARING) || work in setOf(Work.QUEUED,Work.CLEANING) || metadata == Metadata.FETCH))
 }
 
 @Entity(tableName = "snapshots")

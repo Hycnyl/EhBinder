@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from xml.etree import ElementTree
 
-from smoke import adb
+from smoke import adb, offline
 
 
 class Device:
@@ -13,8 +13,7 @@ class Device:
         self.out = Path(output)
         self.out.mkdir(parents=True, exist_ok=True)
         self.index = 0
-        adb("shell", "svc", "wifi", "disable")
-        adb("shell", "svc", "data", "disable")
+        offline()
         adb("logcat", "-c")
         self.width, self.height = struct.unpack_from("<II", adb("exec-out", "screencap"))
 

@@ -20,10 +20,7 @@ import kotlinx.serialization.cbor.Cbor
 import kotlinx.serialization.decodeFromByteArray
 
 object NativeParser {
-    init {
-        val local = System.getProperty("ehbinder.parser")
-        if (local == null) System.loadLibrary("ehbinder") else System.load(local)
-    }
+    init { System.loadLibrary("ehbinder") }
     private external fun parse(kind: Int, body: ByteArray): ByteArray?
     private inline fun <reified T> read(kind: Int, body: String): T =
         Cbor.decodeFromByteArray(parse(kind, body.toByteArray()) ?: error("Unrecognized page"))

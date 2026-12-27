@@ -91,7 +91,8 @@ fun Batch(m: BinderModel, prefs: PreferencesState, tasks: List<ArchiveTask>, not
         if (rows.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 730
+                val height = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+                val compact = with(androidx.compose.ui.platform.LocalDensity.current) { height.toDp() < 730.dp }
                 BookArt(true, compact)
                 Spacer(Modifier.height(12.dp))
                 Text(t("整理本地画廊","Organize local galleries"),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)

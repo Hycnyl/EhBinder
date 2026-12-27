@@ -25,6 +25,7 @@ data class ArchivePlan(
     val extras: List<String> = emptyList(), val order: List<Int> = automatic.indices.toList(),
     val confirmed: Boolean = false, val siteNumbers: List<Int> = emptyList(),
     val createdAt: String = Instant.now().toString(), val profile: String = "mihon-cbz-v1",
+    val supplemental: JsonObject? = null, val conflicts: List<String> = emptyList(),
 ) {
     val declared get() = gallery.field("filecount")?.toIntOrNull()
     val pages get() = order.map { automatic[it] }

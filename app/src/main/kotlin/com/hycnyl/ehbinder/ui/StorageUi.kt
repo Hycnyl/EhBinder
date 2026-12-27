@@ -2,7 +2,7 @@ package com.hycnyl.ehbinder.ui
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +26,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
 fun folderLabel(uri: String) = runCatching {
-    DocumentsContract.getTreeDocumentId(Uri.parse(uri)).substringAfter(':').ifBlank { uri }
+    DocumentsContract.getTreeDocumentId(uri.toUri()).substringAfter(':').ifBlank { uri }
 }.getOrDefault(uri)
 
 @Composable
@@ -58,7 +58,7 @@ fun folderPicker(m: BinderModel): (String?) -> Unit {
         val request=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-        if (m.prefs.value.tree.isNotBlank()) request.putExtra(DocumentsContract.EXTRA_INITIAL_URI,Uri.parse(m.prefs.value.tree))
+        if (m.prefs.value.tree.isNotBlank()) request.putExtra(DocumentsContract.EXTRA_INITIAL_URI,m.prefs.value.tree.toUri())
         choose.launch(request)
     }
 }

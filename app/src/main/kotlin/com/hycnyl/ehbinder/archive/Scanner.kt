@@ -118,16 +118,30 @@ object Scanner {
         val ref = refs.firstOrNull()
         val identities = (refs.map { it.gid } + listOfNotNull(previousSource.field("gid")?.toLongOrNull(),
             previousGallery.field("gid")?.toLongOrNull(), source.raw.field("gid")?.toLongOrNull())).filter { it>0 }.distinct()
-        if (identities.size > 1 || refs.map { it.token }.distinct().size > 1) flags += Issue.CONFLICT
+        val identityConflict = identities.size > 1 || refs.map { it.token }.distinct().size > 1
+        if (identityConflict) flags += Issue.CONFLICT
         val root = source.raw ?: previousGallery ?: comic?.galleryFields() ?: JsonObject(emptyMap())
         val xmlTitle = comic?.series ?: comic?.title
         if (xmlTitle != null && root.field("title") != null && xmlTitle !in listOf(root.field("title"),root.field("title_jpn"),
                 previousArchive.field("title"))) flags += Issue.CONFLICT
+        if (source.raw != null && previousGallery != null &&
+            previousGallery.title(false)?.let { it !in listOf(source.raw.title(false),source.raw.title(true)) } == true)
+            flags += Issue.CONFLICT
         val raw = publicGallery(root)
+        // Fill gaps in ComicInfo from the input XML without modifying the
+        // exact gdata record kept under gallery.json/gallery. Never mix identities.
+        val supplemental = if (identityConflict || source.raw == null && previousGallery == null) null
+            else comic?.galleryFields()?.let(::publicGallery)
+        val conflicts = if (Issue.CONFLICT !in flags) emptyList() else buildList {
+            identities.forEach { add("GID $it") }
+            refs.distinct().forEach { add(it.url) }
+            listOfNotNull(source.raw.title(false),previousGallery.title(false),xmlTitle).distinct().forEach { add(it.take(500)) }
+        }
         val complete = (source.raw != null || previousGallery != null && previousArchive.field("metadataComplete") != "false") &&
             raw.title(false) != null && raw.field("filecount")?.toIntOrNull()?.let { it>0 } == true
         if (!complete && !source.acceptPartial) flags += Issue.METADATA
-        val title = raw.title(source.japanese) ?: xmlTitle ?: source.name.substringBeforeLast('.')
+        val title = (if (source.raw == null && !source.japanese) previousArchive.field("title") else null)
+            ?: raw.title(source.japanese) ?: xmlTitle ?: source.name.substringBeforeLast('.')
         val declared = raw.field("filecount")?.toIntOrNull()?.takeIf { it>0 } ?: comic?.pageCount?.takeIf { it>0 }
         val priorMap = (previous?.get("pages") as? JsonArray)?.mapNotNull { it as? JsonObject }
             ?.associateBy { it.field("outputName") }.orEmpty()
@@ -141,6 +155,6 @@ object Scanner {
             ?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,32}")) } ?: "local" else source.version
         val numbers = if (sequence.basis=="gallery.json") sequence.pages.mapNotNull { it.sitePage } else emptyList()
         return ArchivePlan(digest,source.name,title,ref,ref?.gid ?: identities.firstOrNull(),version,raw,complete,
-            sequence.pages,sequence.basis,flags,extras,siteNumbers = numbers,profile = source.profile)
+            sequence.pages,sequence.basis,flags,extras,siteNumbers=numbers,profile=source.profile,supplemental=supplemental,conflicts=conflicts)
     }
 }

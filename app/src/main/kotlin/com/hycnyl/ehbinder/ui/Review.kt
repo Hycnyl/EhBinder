@@ -127,6 +127,11 @@ fun Review(m: BinderModel,task: ArchiveTask,close: () -> Unit) {
                 val count=plan.order.size
                 Text(t("实际 $count 页","$count pages") + (plan.declared?.let { t(" · 声明 $it 页"," · $it declared") } ?: "") +
                     (plan.gid?.let { " · GID $it" } ?: ""),style=MaterialTheme.typography.titleMedium)
+                if (Issue.CONFLICT in plan.issues) {
+                    if (plan.conflicts.isNotEmpty()) Text(plan.conflicts.joinToString("\n"),style=MaterialTheme.typography.bodySmall)
+                    val chosen=plan.ref?.url ?: plan.gid?.let { "GID $it" } ?: t("本地文件","Local file")
+                    Text(t("确认后使用 $chosen","Confirm to use $chosen"),style=MaterialTheme.typography.labelLarge)
+                }
                 if (plan.extras.isNotEmpty()) Text(plan.extras.take(4).joinToString(),maxLines=3,overflow=TextOverflow.Ellipsis)
                 if (plan.retain && !task.imported) Text(t("处理后将保留原包。","The downloaded source will be retained."))
                 OutlinedTextField(title,{title=it},Modifier.fillMaxWidth(), label={ Text(t("书名","Book title")) })

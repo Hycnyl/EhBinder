@@ -2,7 +2,7 @@
 package com.hycnyl.ehbinder.ui
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -154,10 +155,10 @@ fun SettingsScreen(m: BinderModel, prefs: PreferencesState) {
                     t("导出或清理原包","Export or remove source files"),{ pane="files" })
                 Setting(Icons.Rounded.Info,"EhBinder " + BuildConfig.VERSION_NAME,t("在 GitHub 查看项目","View project on GitHub"),{
                     runCatching {
-                        app.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Hycnyl/EhBinder"))
+                        app.startActivity(Intent(Intent.ACTION_VIEW,"https://github.com/Hycnyl/EhBinder".toUri())
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }.onFailure { m.notices.tryEmit(Notice.FAILED) }
-                }) { Icon(Icons.Rounded.OpenInNew,null) }
+                }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew,null) }
                 Setting(Icons.Rounded.Description,license,"GPL-3.0-or-later · Apache-2.0",{ pane="license" })
             }
         }
@@ -172,28 +173,29 @@ private fun StagedFiles(m: BinderModel, rows: List<ArchiveTask>, usage: Long?) {
         exporting?.let { id -> if(uri!=null) m.export(id,uri) }
         exporting=null
     }
-    val shown=rows.filter { !it.imported && it.transfer!=Transfer.REMOVED && (it.ready || it.bytes>0 || it.transfer==Transfer.FAILED) }
+    val shown=rows.filter { it.ready || !it.imported && it.transfer!=Transfer.REMOVED && (it.bytes>0 || it.transfer==Transfer.FAILED) }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text(usage?.let { bytes(it) } ?: "—",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
             Text(t("含原包、导入副本与归档计划。卸载会清空暂存。请先导出需要保留的 ZIP。书库成品和外部原件不受影响。",
                 "Includes downloads, import copies and archive plans. Uninstalling clears staging. Export ZIPs you want to keep. Your library and external originals are unaffected."),
                 style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            SectionTitle(t("下载原包","Downloaded archives"))
+            SectionTitle(t("暂存原包和导入副本","Downloads and import copies"))
         }
         if (shown.isEmpty()) item { Text(t("暂无原包","No downloads in staging"),Modifier.padding(10.dp)) }
         items(shown,key={it.id}) { row ->
             Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=MaterialTheme.shapes.large) {
                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                     Text(row.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                    Text(bytes(row.bytes)+"   ·   "+stateLabel(row),style=MaterialTheme.typography.bodySmall)
+                    Text(bytes(row.bytes)+"   ·   "+(if (row.imported) t("导入副本","Import copy") else stateLabel(row)),
+                        style=MaterialTheme.typography.bodySmall)
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         if(row.ready) TextButton({exporting=row.id;export.launch(row.originalName)}) { Text(t("导出 ZIP","Export ZIP")) }
                         if(row.hidden) TextButton({
                             m.runAction { m.app.store.edit(row.id) { it.copy(hidden=false) } }
                         }) { Text(t("恢复记录","Restore record")) }
                         if (row.safeToRemove && !row.active) TextButton({remove=row.id}) {
-                            Text(t("删除原包","Remove source"),color=MaterialTheme.colorScheme.error)
+                            Text(if(row.imported) t("清理副本","Remove copy") else t("删除原包","Remove source"),color=MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -201,8 +203,8 @@ private fun StagedFiles(m: BinderModel, rows: List<ArchiveTask>, usage: Long?) {
         }
     }
     rows.find { it.id==remove }?.let { item ->
-        AlertDialog(onDismissRequest={remove=null},title={Text(t("永久删除原包？","Delete source permanently?"))},
-            text={Text(item.title+"\n\n"+t("仅删除应用暂存的这个 ZIP 和对应的下载片段。此操作无法撤销。",
+        AlertDialog(onDismissRequest={remove=null},title={Text(if(item.imported) t("清理暂存副本？","Remove staged copy?") else t("永久删除原包？","Delete source permanently?"))},
+            text={Text(item.title+"\n\n"+ if(item.imported) t("核对外部原件仍完整可读后，仅删除暂存副本。","Only the staged copy is deleted after verifying the external original.") else t("仅删除应用暂存的这个 ZIP 和对应的下载片段。此操作无法撤销。",
                 "Remove this app's staged ZIP and its partial download. This cannot be undone."))},
             confirmButton={TextButton({remove=null;m.action(item,Action.DELETE)}){Text(t("删除","Delete"))}},
             dismissButton={TextButton({remove=null}){Text(t("取消","Cancel"))}})

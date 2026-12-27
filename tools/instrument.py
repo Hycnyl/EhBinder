@@ -23,7 +23,7 @@ def instrument(d):
     grant(d, package)
     apk, = Path("app/build/outputs/apk/androidTest/debug").glob("*.apk")
     assert b"Success" in adb("install", "-r", "-g", str(apk))
-    output = adb("shell", "am", "instrument", "-w", package + ".test/androidx.test.runner.AndroidJUnitRunner")
+    output = adb("shell", "am", "instrument", "-w", package + ".test/com.hycnyl.ehbinder.ScenarioRunner")
     (d.out / "instrument.txt").write_bytes(output)
     print(output.decode(errors="replace"), flush=True)
     assert re.search(rb"OK \([1-9]\d* tests?\)", output), "Instrumented integration tests failed"

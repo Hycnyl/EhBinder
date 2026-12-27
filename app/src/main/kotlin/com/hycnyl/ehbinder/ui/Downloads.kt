@@ -1,7 +1,7 @@
 package com.hycnyl.ehbinder.ui
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -152,13 +152,16 @@ fun TaskCard(m: BinderModel, task: ArchiveTask, selected: Boolean? = null, selec
                 color = if (task.needsAttention) c.error else c.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
                 if (task.output != null) FilledTonalButton(onClick = {
-                    val open = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(task.output),"application/vnd.comicbook+zip")
+                    val open = Intent(Intent.ACTION_VIEW).setDataAndType(task.output.toUri(),"application/vnd.comicbook+zip")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     runCatching { context.startActivity(open) }.onFailure {
-                        runCatching { context.startActivity(open.setDataAndType(Uri.parse(task.output),"application/zip")) }
+                        runCatching { context.startActivity(open.setDataAndType(task.output.toUri(),"application/zip")) }
                             .onFailure { m.notices.tryEmit(Notice.FAILED) }
                     }
                 }) { Text(t("查看成品","Open CBZ")) }
+                if (batchActions == null && task.work in setOf(Work.REVIEW,Work.FAILED)) {
+                    FilledTonalButton({ m.tab=1; m.focused=task.id }) { Text(t("前往处理","Open in Batch")) }
+                }
                 batchActions?.invoke(this)
                 actions.filterNot { it in listOf(Action.HIDE,Action.DELETE,Action.FIRST,Action.CANCEL) }.take(2).forEach { op ->
                     TextButton({invoke(op)}) { Text(label(op,task)) }

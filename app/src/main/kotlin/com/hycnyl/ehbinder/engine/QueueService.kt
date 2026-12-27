@@ -48,6 +48,10 @@ class QueueService : Service() {
         }
     }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(ContextCompat.getContextForLanguage(base))
+    }
+
     override fun onBind(intent: Intent?) = null
 
     private fun notification(task: ArchiveTask?): Notification {
@@ -105,10 +109,16 @@ class QueueService : Service() {
                         val observed = lastStart
                         for (lane in listOf(Lane.DOWNLOAD,Lane.PROCESS)) {
                             if (jobs[lane]?.isCompleted == false) continue
-                            val task = app.store.claim(lane) ?: continue
-                            val worker = scope.launch(Dispatchers.IO) { app.coordinator.execute(task) }
-                            jobs[lane] = worker
-                            worker.invokeOnCompletion { kick.trySend(Unit) }
+                            // A cancellation between claim and the worker's first
+                            // instruction must still enter execute()'s release path.
+                            withContext(NonCancellable) {
+                                val task = app.store.claim(lane) ?: return@withContext
+                                val worker = scope.launch(Dispatchers.IO, start=CoroutineStart.UNDISPATCHED) {
+                                    app.coordinator.execute(task)
+                                }
+                                jobs[lane] = worker
+                                worker.invokeOnCompletion { kick.trySend(Unit) }
+                            }
                         }
                         if (jobs.values.all { it.isCompleted } && observed == lastStart) {
                             // Claim once more after a completion; the other lane may have scheduled work.

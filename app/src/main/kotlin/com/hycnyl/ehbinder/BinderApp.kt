@@ -6,10 +6,8 @@ import com.hycnyl.ehbinder.data.*
 import com.hycnyl.ehbinder.engine.*
 import androidx.room.Room
 import com.hycnyl.ehbinder.site.*
-import kotlinx.coroutines.*
 
-class BinderApp : Application() {
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+open class BinderApp : Application() {
     val store by lazy { TaskStore(Room.databaseBuilder(this,BinderDatabase::class.java,"ehbinder.db").build()) }
     val coordinator by lazy {
         Coordinator(this,store,site,settings,TransferEngine(http),AndroidVault()) { url ->
@@ -20,9 +18,9 @@ class BinderApp : Application() {
         }
     }
     val settings by lazy { Settings(this) }
-    val http by lazy { networkClient() }
+    open val http by lazy { networkClient() }
     val userAgent by lazy {
         runCatching { WebSettings.getDefaultUserAgent(this) }.getOrDefault("EhBinder/1.0")
     }
-    val site by lazy { SiteClient(http, WebSession(), userAgent) }
+    open val site by lazy { SiteClient(http, WebSession(), userAgent) }
 }

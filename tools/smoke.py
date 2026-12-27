@@ -10,6 +10,29 @@ import time
 def adb(*args, check=True):
     return subprocess.run(["adb", *args], stdout=subprocess.PIPE, check=check, timeout=150).stdout
 
+def offline():
+    """Some old AVDs report sys.boot_completed before Wi-Fi/telephony are ready."""
+    needs = {"wifi": "wifi_on", "data": "mobile_data"}
+    for attempt in range(8):
+        success = True
+        for service, setting in needs.items():
+            try:
+                adb("shell", "svc", service, "disable")
+            except subprocess.CalledProcessError:
+                # API 26 can terminate svc on exit. Check the actual state.
+                if adb("shell", "settings", "get", "global", setting, check=False).strip() != b"0":
+                    success = False
+        time.sleep(1.5)
+        status = adb("shell", "dumpsys", "connectivity", check=False).decode(errors="replace")
+        state = re.search(r"Active default network:\s*([^\s]+)", status, re.I)
+        if state and state[1].lower() in ("none", "null", "-1"):
+            print("No active default network", flush=True)
+            return
+        if success and not state:
+            print("Guest Wi-Fi and mobile data disabled", flush=True)
+            return
+    raise RuntimeError("Emulator network could not be disabled")
+
 def screen(out, name, needle):
     deadline = time.monotonic() + 55
     while time.monotonic() < deadline:
@@ -49,8 +72,7 @@ def main():
     app=args.package
     output=args.out
     output.mkdir(parents=True,exist_ok=True)
-    adb("shell","svc","wifi","disable")
-    adb("shell","svc","data","disable")
+    offline()
     adb("logcat","-c")
     try:
         install(args.apk,app)

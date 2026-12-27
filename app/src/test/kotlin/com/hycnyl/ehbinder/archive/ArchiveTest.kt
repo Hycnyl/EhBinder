@@ -138,4 +138,31 @@ class ArchiveTest {
         val data=galleryBytes(plan.copy(gallery=malicious)).decodeToString()
         Assert.assertFalse("sensitive" in data || "start=1" in data)
     }
+
+    @Test fun mergeEmbeddedDetailsWithoutChangingRawGdata() {
+        val raw = Samples.raw()
+        val old = """{"schemaVersion":1,"source":{"gid":1234567,"archiveVersion":"org"},"gallery":$raw}"""
+        val xml = """<ComicInfo><Series>Binder Sample</Series><Writer>Pen</Writer><Tags>other:extra</Tags></ComicInfo>"""
+        val zip = Samples.create(file("input.zip"),extras=mapOf(XML_NAME to xml.toByteArray(),JSON_NAME to old.toByteArray()))
+        val plan = Scanner.analyze(zip,SourceInfo("input.zip"))
+        Assert.assertFalse(plan.needsReview)
+        Assert.assertEquals(raw,plan.gallery)
+        val info=readComic(comicBytes(plan).decodeToString())
+        Assert.assertEquals("Pen",info.writer)
+        Assert.assertEquals("River",info.penciller)
+        Assert.assertTrue("other:extra" in info.tags!!)
+        Assert.assertEquals(raw,codec.parseToJsonElement(galleryBytes(plan).decodeToString()).jsonObject["gallery"])
+        val result=output(zip,plan)
+        ZipFile(result).use { z -> Assert.assertEquals(5,z.size()) }
+    }
+
+    @Test fun conflictingLocalIdentitiesAreHeldAndNeverMixed() {
+        val xml="""<ComicInfo><Writer>Other</Writer><Web>https://e-hentai.org/g/22222/abcdef1234/</Web></ComicInfo>"""
+        val zip = Samples.create(file("source.zip"), extras=mapOf(XML_NAME to xml.toByteArray()))
+        val plan = Scanner.analyze(zip,SourceInfo("source.zip",Samples.ref,Samples.raw()))
+        Assert.assertTrue(plan.needsReview && plan.retain)
+        Assert.assertTrue("GID 22222" in plan.conflicts)
+        Assert.assertEquals(Samples.ref,plan.ref)
+        Assert.assertNull(readComic(comicBytes(plan.approve(plan.order)).decodeToString()).writer)
+    }
 }

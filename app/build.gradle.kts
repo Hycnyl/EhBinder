@@ -45,7 +45,7 @@ val hostParser = tasks.register<Exec>("hostParser") {
 tasks.withType<Test>().configureEach {
     dependsOn(hostParser)
     if (name == "testDebugUnitTest") outputs.dir(layout.buildDirectory.dir("reader-sample"))
-    systemProperty("ehbinder.parser", file("../native/target/debug/" + System.mapLibraryName("ehbinder")).absolutePath)
+    systemProperty("java.library.path", file("../native/target/debug").absolutePath)
     testLogging { events("failed", "skipped", "passed") }
 }
 android {
@@ -59,7 +59,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.hycnyl.ehbinder.ScenarioRunner"
         ndk { abiFilters.addAll(abis) }
     }
     splits {
