@@ -103,7 +103,6 @@ fun SettingsScreen(m: BinderModel, prefs: PreferencesState) {
     val language=AppCompatDelegate.getApplicationLocales().get(0)?.language.orEmpty()
     val locales=mapOf("" to system,"zh" to "简体中文","en" to "English")
     val sites=mapOf(Site.E to "E-Hentai",Site.EX to "ExHentai")
-    val quota=m.account.limits?.let { if (it.maximum==0) "∞" else if (it.maximum>0) "${it.current} / ${it.maximum}" else "—" }
     Header(t("设置","Settings"))
     LazyColumn(Modifier.fillMaxSize(),state=list,contentPadding=PaddingValues(bottom=28.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -127,7 +126,8 @@ fun SettingsScreen(m: BinderModel, prefs: PreferencesState) {
             Surface(Modifier.padding(horizontal=16.dp),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column {
                     Choice(Icons.Rounded.Public,t("默认站点","Default site"),prefs.site,sites) { m.save { copy(site=it) } }
-                    Setting(Icons.Rounded.PhotoLibrary,t("图片配额","Image limits"),quota ?: t("点击刷新","Tap to refresh"),
+                    Setting(Icons.Rounded.PhotoLibrary,t("刷新账户资料","Refresh account"),
+                        t("图片配额、GP 与 C","Image quota, GP and C"),
                         { if (m.account.id==null) m.login=true else m.refresh() }) {
                         if (m.refreshing) CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp) else Icon(Icons.Rounded.Refresh,null)
                     }

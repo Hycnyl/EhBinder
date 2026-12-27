@@ -2,6 +2,8 @@ package com.hycnyl.ehbinder
 
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Bitmap
+import java.io.File
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -27,6 +29,16 @@ class ShareFlowTest {
         return compose.onNodeWithText(text,substring=true)
     }
 
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        val test = InstrumentationRegistry.getInstrumentation()
+        val shot = checkNotNull(test.uiAutomation.takeScreenshot())
+        File(test.targetContext.cacheDir,"$name.png").outputStream().use {
+            check(shot.compress(Bitmap.CompressFormat.PNG,100,it))
+        }
+        shot.recycle()
+    }
+
     @Test fun runningShareRequiresOneConfirmationThenArchivesThroughService() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ScenarioApp
         val tree = runBlocking { app.settings.flow.first().tree }
@@ -41,7 +53,20 @@ class ShareFlowTest {
         ActivityScenario.launch<MainActivity>(share()).use { activity ->
             awaitText("Confirm download").assertExists()
             activity.recreate()
-            val button=awaitText("Confirm download")
+            awaitText("Confirm download")
+            val original = compose.onNodeWithTag("option-org").assertIsSelected()
+            val resampled = compose.onNodeWithTag("option-res").assertIsNotSelected()
+            val left = original.fetchSemanticsNode().positionInRoot
+            val right = resampled.fetchSemanticsNode().positionInRoot
+            assertEquals(left.y,right.y,1f)
+            assertTrue(right.x > left.x)
+            capture("archive-options")
+            resampled.performScrollTo().performClick()
+            awaitText("Confirm download").assertTextContains("Free",substring = true)
+            compose.onNodeWithTag("option-hath-1280").performScrollTo().performClick()
+            awaitText("Confirm H@H dispatch").assertExists()
+            original.performScrollTo().performClick()
+            val button = awaitText("Confirm download")
             assertEquals(0,app.submissions.get())
             assertEquals(0,app.downloads.get())
             assertTrue(runBlocking { app.store.dao.all().isEmpty() })
@@ -58,6 +83,10 @@ class ShareFlowTest {
             assertFalse(app.coordinator.source(row.id).exists())
             assertTrue(SafLibrary(app.contentResolver,tree).read(checkNotNull(row.output)).use { it.read() == 0x50 })
             awaitText("Open CBZ").assertExists()
+            awaitText("Image quota").assertExists()
+            awaitText("10,500").assertExists()
+            awaitText("89").assertExists()
+            capture("account")
             activity.onActivity { it.startActivity(share()) }
             awaitText("View existing edition").performScrollTo().performClick()
             awaitText("Open CBZ").assertExists()

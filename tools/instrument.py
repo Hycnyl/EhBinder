@@ -26,6 +26,10 @@ def instrument(d):
     output = adb("shell", "am", "instrument", "-w", package + ".test/com.hycnyl.ehbinder.ScenarioRunner")
     (d.out / "instrument.txt").write_bytes(output)
     print(output.decode(errors="replace"), flush=True)
+    for name in ("account", "archive-options", "icons"):
+        png = adb("exec-out", "run-as", package, "cat", f"cache/{name}.png", check=False)
+        if png.startswith(b"\x89PNG"):
+            (d.out / f"{name}.png").write_bytes(png)
     assert re.search(rb"OK \([1-9]\d* tests?\)", output), "Instrumented integration tests failed"
 
 

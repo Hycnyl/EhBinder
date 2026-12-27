@@ -3,7 +3,7 @@ package com.hycnyl.ehbinder.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -13,7 +13,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -66,6 +70,71 @@ fun fee(option: ArchiveOption) = when (option.price) {
     null -> t("价格未知，无法提交","Unknown price · unavailable")
     "FREE" -> t("免费","Free")
     else -> option.cost
+}
+
+@Composable
+private fun ArchiveChoices(
+    options: List<ArchiveOption>, selected: ArchiveOption?, select: (ArchiveOption) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val scale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Keep the two destinations separate. Give very large text or split
+        // windows a full row rather than clipping any part of the quoted price.
+        val columns = if (maxWidth >= maxOf(240.dp, 224.dp * scale)) 2 else 1
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((remote, group) in options.sortedBy { it.isHath }.groupBy { it.isHath }) {
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(if (remote) Icons.Rounded.CloudQueue else Icons.Rounded.FolderZip, null,
+                        Modifier.size(18.dp), tint = c.primary)
+                    Text(if (remote) t("H@H · 由绑定客户端接收","H@H · Sent to your linked client")
+                        else t("下载 ZIP 到本机","Download ZIP to this device"),
+                        color = c.primary, style = MaterialTheme.typography.labelLarge)
+                }
+                for (pair in group.chunked(columns)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (item in pair) {
+                            val on = item == selected
+                            val enabled = item.price != null
+                            val name = when {
+                                item.res == "org" -> versionLabel(item.res)
+                                remote -> item.name
+                                item.res.all(Char::isDigit) -> versionLabel(item.res) + " · ${item.res}px"
+                                else -> versionLabel(item.res)
+                            }
+                            Surface(
+                                selected = on, onClick = { select(item) }, enabled = enabled,
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                    .testTag("option-${item.id}").semantics { role = Role.RadioButton },
+                                color = if (on) c.primaryContainer else c.surfaceContainerLow,
+                                border = if (on) BorderStroke(2.dp,c.primary) else BorderStroke(1.dp,c.outlineVariant),
+                                shape = MaterialTheme.shapes.large,
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp,vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(name,Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold)
+                                        Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                            null,Modifier.size(18.dp),tint = if (on) c.onPrimaryContainer else c.outline)
+                                    }
+                                    Text(fee(item), style = MaterialTheme.typography.labelLarge,
+                                        color = when { !enabled -> c.error; on -> c.onPrimaryContainer; else -> c.primary },
+                                        fontWeight = FontWeight.Bold)
+                                    Text(item.size,style = MaterialTheme.typography.bodySmall,
+                                        color = if (on) c.onPrimaryContainer else c.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (pair.size < columns) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -128,29 +197,9 @@ fun AddSheet(m: BinderModel, prefs: PreferencesState,
                             Text(p.ref.site.host + "  ·  " + p.ref.gid, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    p.funds?.let {
-                        Text(t("可用余额","Available") + "   " + (it.gp ?: "—") + " GP   ·   " + (it.credit ?: "—") + " C",
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
+                    p.funds?.let { FundsStrip(it) }
                     if (p.metadata == null) Text(t("资料暂缺。自动处理将等待资料补全。","Metadata unavailable. Automatic processing will wait for it."))
-                    for ((remote,items) in p.options.sortedBy { it.isHath }.groupBy { it.isHath }) {
-                        SectionTitle(if (remote) t("H@H · 由绑定客户端接收","H@H · Sent to your linked client") else t("下载 ZIP 到本机","Download ZIP to this device"))
-                        for (item in items) {
-                            val on = item == selected
-                            val enabled = item.price != null
-                            Surface(shape = MaterialTheme.shapes.large, color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest) {
-                                Row(Modifier.fillMaxWidth().selectable(on,enabled = enabled, role = Role.RadioButton, onClick = { selected = item }).padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    RadioButton(on, null, enabled = enabled)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(if (remote) item.name else versionLabel(item.res) + if (item.res.all(Char::isDigit)) " · ${item.res}px" else "", fontWeight = FontWeight.SemiBold)
-                                        Text(item.size, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Text(fee(item), modifier=Modifier.widthIn(max=108.dp), style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                        }
-                    }
+                    ArchiveChoices(p.options, selected) { selected = it }
                     if (option?.isHath == true) {
                         Text(t("只向远程客户端派单，不在本机生成 CBZ。","This only dispatches to H@H. No local CBZ will be created."))
                     } else {

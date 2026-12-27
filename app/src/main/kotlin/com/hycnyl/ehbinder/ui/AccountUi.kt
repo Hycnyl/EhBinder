@@ -33,35 +33,25 @@ fun AccountRow(m: BinderModel) {
     val c = MaterialTheme.colorScheme
     Surface(onClick = { m.login = true }, shape = MaterialTheme.shapes.extraLarge,
         color = c.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (a.profile?.avatar?.startsWith("https://") == true) {
-                AsyncImage(a.profile.avatar, null, Modifier.size(46.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-            } else BadgeIcon(Icons.Rounded.Person)
-            Column(Modifier.weight(1f)) {
-                Text(a.profile?.displayName ?: if (a.id != null) t("我的账户","My account") else t("登录 E-Hentai", "Sign in to E-Hentai"),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (a.id == null) Text(t("登录可查看报价、配额和余额","See archive prices, limits and balance"),
-                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                else Balance(a)
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (a.profile?.avatar?.startsWith("https://") == true) {
+                    AsyncImage(a.profile.avatar, null, Modifier.size(44.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                } else BadgeIcon(Icons.Rounded.Person)
+                Column(Modifier.weight(1f)) {
+                    Text(a.profile?.displayName ?: if (a.id != null) t("我的账户","My account") else t("登录 E-Hentai", "Sign in to E-Hentai"),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (a.id == null) Text(t("登录可查看报价、配额和余额","See archive prices, limits and balance"),
+                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                }
+                if (m.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.ChevronRight, null, tint = c.onSurfaceVariant)
             }
-            if (m.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Icon(Icons.Rounded.ChevronRight, null, tint = c.onSurfaceVariant)
+            if (a.id != null) Balance(a)
         }
     }
-}
-
-@Composable
-fun Balance(a: Account) {
-    val l = a.limits
-    val limit = when {
-        l == null || l.maximum < 0 -> "—"
-        l.maximum == 0 -> "∞"
-        else -> "${l.current}/${l.maximum}"
-    }
-    Text(t("图片 $limit","Images $limit") + "   ·   " + (a.funds?.gp ?: "—") + " GP   ·   " +
-        (a.funds?.credit ?: "—") + " C", style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

@@ -25,6 +25,9 @@ https://github.com/Hycnyl/EhViewer-Revived/tree/d47ea5ba9b3d6ee405cefca2571edb40
 - EhCookieStore, ui/login, UConfigScreen, ArchiveList and Theme → site/Session
   and ui. Independent Android CookieManager, restricted web origins, selectable
   archive quotes and app-specific Material 3 color schemes.
+- ui/main/{AvatarIcon,FundsItem,ArchiveList} → ui/{AccountAssets,AddSheet}.
+  Adapted the quota indicator, balance badges and two-column layout with an
+  explicit confirmation step for both local downloads and remote requests.
 
 Apache-2.0 terms are in LICENSE-APACHE. GPL terms are in LICENSE.
 
